@@ -4636,14 +4636,33 @@ body.map-tab-active #view-map {
 }
 .cloud-columns-grid {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     align-items: start;
+}
+.cloud-columns-grid > * {
+    min-width: 0;
 }
 .cloud-side-col {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-width: 0;
+}
+.cloud-side-col > details {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+.cloud-app .invite-card,
+.cloud-app .invite-card-row-top,
+.cloud-app .invite-card-row-bottom {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+.cloud-app .invite-link-preview {
+    min-width: 0;
 }
 
 /* ===== 免洗號工具：融入全站淺色風格 ===== */
