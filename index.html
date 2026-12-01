@@ -1708,7 +1708,7 @@
             </div>
 
             <div id="edit-group-postcard" style="display:none; flex-direction:column; gap:6px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin:0;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:8px; margin:0;">
                     <div class="input-group" id="edit-post-type-container" style="flex:1; margin:0;">
                         <label style="margin:0; font-size:11px;">種類</label>
                         <select id="edit-post-type" class="input-base" style="padding:6px 8px; font-size:13px;" onchange="togglePostcardTimeEdit(); if(typeof togglePostcardSgFields==='function') togglePostcardSgFields('edit-post')">
@@ -1716,7 +1716,7 @@
                         </select>
                     </div>
                     <div style="flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:flex-end;">
-                        <span id="edit-post-created-date" style="font-size:11px; color:#475569; background:#f1f5f9; padding:2px 8px; border-radius:6px; border:1px solid #e2e8f0; font-weight:700;"></span>
+                        <span id="edit-post-created-date" style="font-size:11px; white-space:nowrap; color:#475569; background:#f1f5f9; padding:2px 8px; border-radius:6px; border:1px solid #e2e8f0; font-weight:700;"></span>
                     </div>
                 </div>
                 <div id="edit-post-sg-fields" style="display:none; flex-direction:column; gap:7px; background:linear-gradient(180deg, #fffdf0 0%, #fefce8 100%); border:1.5px solid #facc15; padding:10px; border-radius:12px;">
@@ -1818,7 +1818,7 @@
                     </div>
                     <input type="text" id="edit-post-subname" class="input-base" style="padding:6px 10px; font-size:13px;" placeholder="例如：仙台市 松陵2">
                 </div>
-                <div style="display:flex; gap:6px;">
+                <div style="display:flex; gap:8px; align-items:flex-end;">
                     <div class="input-group" id="edit-post-tag-container" style="flex:1; margin:0;">
                         <label style="font-size:11px; margin-bottom:2px;">標籤</label>
                         <input type="text" id="edit-post-tag" class="input-base" style="padding:6px 10px; font-size:13px;">
@@ -1841,16 +1841,16 @@
                     </div>
                     <div id="edit-post-coords-candidates" style="margin-top:4px; display:none; flex-direction:column; gap:4px;"></div>
                 </div>
-                <div style="display:flex; gap:6px;">
-                    <div class="input-group" style="flex:0.9; margin:0;">
+                <div style="display:flex; gap:8px; align-items:flex-end;">
+                    <div class="input-group" style="flex:1.2; min-width:0; margin:0;">
                         <label style="font-size:11px; margin-bottom:2px;">國家 <span id="edit-post-tz-hint" style="color:#f59e0b; font-size:10px;"></span></label>
                         <input type="text" id="edit-post-country" class="input-base" style="padding:6px 8px; font-size:13px;" oninput="showTimeDiff(this.value, 'edit-post-tz-hint')">
                     </div>
-                    <div class="input-group" style="flex:1; margin:0;">
+                    <div class="input-group" style="flex:1; min-width:0; margin:0;">
                         <label style="font-size:11px; margin-bottom:2px;">城市</label>
                         <input type="text" id="edit-post-city" class="input-base" style="padding:6px 8px; font-size:13px;" placeholder="例如：東京">
                     </div>
-                    <div class="input-group" style="flex:1; margin:0;">
+                    <div class="input-group" style="flex:1; min-width:0; margin:0;">
                         <label style="font-size:11px; margin-bottom:2px;">區 / 鄉鎮 <span style="color:#9ca3af; font-size:10px;">(選填)</span></label>
                         <input type="text" id="edit-post-district" class="input-base" style="padding:6px 8px; font-size:13px;" placeholder="例如：大安區">
                     </div>
@@ -1862,13 +1862,13 @@
                         <a href="https://meee.com.tw/" target="_blank" title="前往 Meee 免費圖床上傳圖片並取得網址" style="background:linear-gradient(135deg,#0ea5e9,#2563eb); color:#fff; border-radius:6px; font-size:10.5px; padding:2px 8px; text-decoration:none; font-weight:800; display:inline-flex; align-items:center; gap:3px; box-shadow:0 1px 4px rgba(37,99,235,0.28);">🖼️ 前往圖床上傳 ↗</a>
                     </div>
                     <div style="display:flex; gap:6px; align-items:center;">
-                        <input type="text" id="edit-post-image" class="input-base" style="flex:1; padding:6px 10px; font-size:13px;" placeholder="貼上圖片網址，或留空" oninput="checkDatabaseForImage(this.value, 'edit-post')">
+                        <input type="text" id="edit-post-image" class="input-base" style="flex:1; min-width:0; padding:6px 10px; font-size:13px;" placeholder="貼上圖片網址，或留空" oninput="checkDatabaseForImage(this.value, 'edit-post')">
                         <input type="file" id="edit-post-ocr-file" accept="image/*" style="display:none;" onchange="handleVisionOcrUpload(event, 'edit-post-ocr-result')">
                         <button type="button" id="edit-post-ocr-btn" class="btn-sm btn-default" onclick="triggerOCR('edit-post-image', 'edit-post-ocr-file', 'edit-post-ocr-result')" style="white-space:nowrap; border-radius:6px; background:#e0e7ff; color:#3730a3; border:1px dashed #6366f1; padding:5px 8px; font-size:11px; font-weight:bold;">
                             🔍 辨識
                         </button>
                     </div>
-                    <div id="edit-post-image-ocr-buttons" style="display:flex; gap:6px; margin-top:4px; flex-wrap:wrap;">
+                    <div id="edit-post-image-ocr-buttons" style="display:flex; gap:6px; flex-wrap:nowrap; margin-top:4px; flex-wrap:wrap;">
                         <button type="button" class="btn-sm btn-default" onclick="document.getElementById('edit-post-ocr-file').click()" style="flex:1; min-width:70px; border-radius:6px; background:#f5f3ff; color:#5b21b6; border:1px dashed #8b5cf6; padding:4px 6px; font-size:11px; font-weight:bold; white-space:nowrap; text-align:center;">
                             📁 上傳截圖
                         </button>
@@ -1890,7 +1890,7 @@
                         <div class="time-box"><label>分</label><input type="number" id="edit-post-minutes" class="input-base" min="0" max="59" value="0"></div>
                     </div>
                 </div>
-                <div style="display:flex; gap:6px; margin-top:6px; align-items:center;">
+                <div style="display:flex; gap:6px; margin-top:8px; align-items:center;">
                     <button type="button" id="edit-post-discontinued-btn"
                         onclick="window._editDiscontinued = !window._editDiscontinued; this.style.background = window._editDiscontinued ? '#fef2f2' : ''; this.style.color = window._editDiscontinued ? '#dc2626' : 'var(--text-muted)'; this.style.borderColor = window._editDiscontinued ? '#f87171' : '#d1d5db'; this.innerHTML = window._editDiscontinued ? '📦 絕版 ✓' : '📦 絕版';"
                         style="flex:1; padding:7px 10px; border-radius:8px; border:1.5px dashed #d1d5db; background:var(--card-bg); color:var(--text-muted); font-size:12px; font-weight:700; cursor:pointer; transition:all 0.2s; white-space:nowrap; text-align:center;">
