@@ -7163,6 +7163,37 @@ function layoutWeekEvents(weekEvents) {
         }
     };
 
+    // 計算今日提醒中「期間特殊金盆」活動的領取狀態（可領 / 已領冷卻中）
+    function getTodayNoticeClaimSummary(ev) {
+        let total = 0, claimable = 0, claimed = 0;
+        if (ev.isCocoSpecial || ev.isFamilySpecial) {
+            const lastMap = ev.isCocoSpecial ? getCocoLastMap() : getFamilyLastMap();
+            const noBasin = ev.isCocoSpecial ? cocoNoBasinMap : familyNoBasinMap;
+            const cd = ev.isCocoSpecial ? COCO_COOLDOWN_DAYS : FAMILY_COOLDOWN_DAYS;
+            const t = new Date();
+            const todayZeroMs = new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+            total = ev.count || 0;
+            Object.keys(lastMap).forEach(id => {
+                if (noBasin[id]) return;
+                const last = new Date(lastMap[id] + 'T00:00:00');
+                if (!isNaN(last.getTime()) && last.getTime() + cd * 86400000 > todayZeroMs) claimed++;
+            });
+            if (claimed > total) claimed = total;
+            claimable = total - claimed;
+        } else {
+            (postcardList || []).forEach(item => {
+                if (item.type !== '特殊金盆') return;
+                if (((item.sgActivity || item.name || '特殊金盆活動').trim()) !== ev.actName) return;
+                const st = item._sgStatus || getSgItemStatus(item);
+                if (st.isDisc) return;
+                total++;
+                if (st.isClaimable) claimable++;
+                else if (st.cdVal && st.hasStarted && st.isCooling) claimed++;
+            });
+        }
+        return { total, claimable, claimed };
+    }
+
     window.renderTodayNoticeModal = function(todayStr, now, events) {
         const dayNames = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
         const dayStr = dayNames[now.getDay()];
@@ -7248,6 +7279,15 @@ function layoutWeekEvents(weekEvents) {
                             <span id="${toggleBadgeId}" style="font-size:11.5px; color:${pal.text}; font-weight:800; background:${pal.bg}; border:1px solid ${pal.border}; padding:2px 8px; border-radius:999px; white-space:nowrap;">詳情 ▾</span>
                         </div>
                         <div style="font-size:18px; font-weight:900; color:#0f172a; margin-top:7px; line-height:1.35; letter-spacing:0.2px;">${titlePrefix}${escapeHtml(ev.actName)}</div>
+                        ${(() => {
+                            const cs = getTodayNoticeClaimSummary(ev);
+                            if (!cs.total) return '';
+                            const allDone = cs.claimable === 0;
+                            return `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+                                <span style="font-size:12px; font-weight:800; padding:2px 8px; border-radius:8px; background:${allDone ? '#f1f5f9' : '#dcfce7'}; color:${allDone ? '#64748b' : '#166534'}; border:1px solid ${allDone ? '#cbd5e1' : '#86efac'};">${allDone ? '✓ 今日已全數領完' : '🎁 可領 ' + cs.claimable + ' 處'}</span>
+                                ${cs.claimed ? `<span style="font-size:12px; font-weight:800; padding:2px 8px; border-radius:8px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">✓ 已領 ${cs.claimed} 處</span>` : ''}
+                            </div>`;
+                        })()}
                         <div id="${detailId}" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed ${pal.border};">
                             <div style="font-size:13px; color:#475569; line-height:1.55;">${linkifyHtml(ev.desc)}</div>
                             <div style="margin-top:10px; display:flex; justify-content:flex-end; gap:6px;">
