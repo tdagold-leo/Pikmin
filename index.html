@@ -1241,6 +1241,7 @@
             </div>
 
             <style>#form-postcard.sg-batch-on .sg-batch-hide{display:none !important;} #add-modal:has(#form-postcard.sg-batch-on) #add-submit-btn{display:none !important;}</style>
+            <div id="form-postcard" style="display:none; flex-direction:column; gap:6px;">
                 <div class="input-group" id="post-type-container" style="margin:0;">
                     <label style="font-size:11px; margin-bottom:2px;">種類</label>
                     <select id="post-type" class="input-base" style="padding:6px 8px; font-size:13px;" onchange="if(typeof togglePostcardSgFields==='function') togglePostcardSgFields('post')">
@@ -1371,6 +1372,10 @@
                         <label style="font-size:11px; margin-bottom:2px;">🔑 授權 <span style="color:#9ca3af; font-size:10px;">(選填)</span></label>
                         <input type="text" id="post-auth" class="input-base" placeholder="拍攝者 / 授權" style="padding:6px 10px; font-size:13px;">
                     </div>
+                </div>
+                <div class="input-group" id="post-note-container" style="margin:0;">
+                    <label style="font-size:11px; margin-bottom:2px;">📝 說明 <span style="color:#9ca3af; font-size:10px;">(選填)</span></label>
+                    <input type="text" id="post-note" class="input-base" placeholder="例如：活動條件、入口位置或注意事項" style="padding:6px 10px; font-size:13px;">
                 </div>
                 <div class="input-group sg-batch-hide" style="margin:0;">
                     <label style="font-size:11px; margin-bottom:2px;">座標</label>
@@ -1828,6 +1833,10 @@
                         <input type="text" id="edit-post-auth" class="input-base" style="padding:6px 10px; font-size:13px;" placeholder="拍攝者 / 授權">
                     </div>
                 </div>
+                <div class="input-group" id="edit-post-note-container" style="margin:0;">
+                    <label style="font-size:11px; margin-bottom:2px;">📝 說明 <span style="color:#9ca3af; font-size:10px;">(選填)</span></label>
+                    <input type="text" id="edit-post-note" class="input-base" style="padding:6px 10px; font-size:13px;" placeholder="例如：活動條件、入口位置或注意事項">
+                </div>
                 <div class="input-group sg-batch-hide" style="margin:0;">
                     <label style="font-size:11px; margin-bottom:2px;">座標</label>
                     <div style="display:flex; gap:6px; align-items:center;">
@@ -2086,9 +2095,9 @@
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script src="js/family-data.js?v=202612040117"></script>
-    <script>const APP_VERSION = "2026.12.04.0117";</script>
-    <script src="js/main.js?v=202612040117"></script>
+    <script src="js/family-data.js?v=202612040127"></script>
+    <script>const APP_VERSION = "2026.12.04.0127";</script>
+    <script src="js/main.js?v=202612040127"></script>
     <script src="js/autofill.js?v=1793651958949"></script>
 </body>
 </html>

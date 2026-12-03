@@ -2687,6 +2687,7 @@
                     coords: cloudData[key].coords || "",
                     tag: cloudData[key].tag || "", image: cloudData[key].image || "無圖片",
                     auth: cloudData[key].auth || "",
+                    note: cloudData[key].note || "",
                     targetTime: cloudData[key].targetTime, 
                     provider: cloudData[key].provider || cloudData[key].user || cloudData[key].userName || cloudData[key].author || cloudData[key].creator || cloudData[key].syncId || "",
                     discontinued: cloudData[key].discontinued === true,
@@ -4895,6 +4896,7 @@
                 subname: (document.getElementById('post-subname')?.value || '').trim(),
                 coords: normalizeCoords(coordsEl.value), tag: tagEl.value.trim() || "", image: imageEl.value.trim() || "無圖片",
                 auth: (document.getElementById('post-auth')?.value || '').trim(),
+                note: (document.getElementById('post-note')?.value || '').trim(),
                 provider: currentSyncId || ""
             };
             if (pushData.type === '特殊金盆') {
@@ -4933,6 +4935,7 @@
             countryEl.value = ''; if(cityEl) cityEl.value = ''; nameEl.value = ''; coordsEl.value = ''; tagEl.value = ''; imageEl.value = '';
             const subnameEl = document.getElementById('post-subname'); if (subnameEl) subnameEl.value = '';
             const authEl = document.getElementById('post-auth'); if(authEl) authEl.value = '';
+            const noteEl = document.getElementById('post-note'); if (noteEl) noteEl.value = '';
             document.getElementById('post-tz-hint').innerText = '';
             closeModal('add-modal');
         } else if (currentMode === 'landmark') {
@@ -5172,6 +5175,7 @@
             if (editPostSubnameEl) editPostSubnameEl.value = item.subname || '';
             document.getElementById('edit-post-tag').value = item.tag || '';
             const editAuthEl = document.getElementById('edit-post-auth'); if(editAuthEl) editAuthEl.value = item.auth || '';
+            const editNoteEl = document.getElementById('edit-post-note'); if (editNoteEl) editNoteEl.value = item.note || '';
             document.getElementById('edit-post-coords').value = item.coords || ''; 
             const imgUrl = (item.image === "無圖片" ? "" : item.image) || '';
             document.getElementById('edit-post-image').value = imgUrl; 
@@ -5337,6 +5341,7 @@
                 subname: (document.getElementById('edit-post-subname')?.value || '').trim(),
                 tag: document.getElementById('edit-post-tag').value.trim(),
                 auth: (document.getElementById('edit-post-auth')?.value || '').trim(),
+                note: (document.getElementById('edit-post-note')?.value || '').trim(),
                 coords: normalizeCoords(document.getElementById('edit-post-coords').value), image: document.getElementById('edit-post-image').value.trim() || "無圖片",
                 targetTime: targetTime,
                 discontinued: window._editDiscontinued === true
@@ -9677,6 +9682,7 @@ const distKey = `${cityName}__${distName}`;
 
         const sgType = sgTypeEl ? sgTypeEl.value : '常駐';
         const sgActivity = sgActivityEl ? sgActivityEl.value.trim() : '';
+        const sgNote = (document.getElementById('post-note')?.value || '').trim();
         const sgStart = sgStartEl ? sgStartEl.value : '';
         const sgEnd = sgEndEl ? sgEndEl.value : '';
         const sgDailyStart = sgDailyStartEl ? sgDailyStartEl.value : '';
@@ -9727,6 +9733,7 @@ const distKey = `${cityName}__${distName}`;
                 if (sgDailyEnd) pushData.sgDailyEnd = sgDailyEnd;
             }
             pushData.sgCooldown = sgCooldown;
+            if (sgNote) pushData.note = sgNote;
             dbRef('postcards').push(pushData);
             success++;
         }
@@ -10811,6 +10818,7 @@ const distKey = `${cityName}__${distName}`;
                     ${timeHtml}
                     <div class="pc-loc-line" title="🌍 ${safeC || '未提供'}${item.city ? ' · ' + escapeHtml(item.city) : ''}${item.district ? ' ' + escapeHtml(item.district) : ''}">🌍 ${safeC || '未提供'}${item.city ? ` · ${escapeHtml(item.city)}` : ''}${item.district ? ` ${escapeHtml(item.district)}` : ''}</div>
                     ${(providerHtml || tagPillHtml || authPillHtml) ? `<div class="pc-meta-row">${providerHtml}${tagPillHtml}${authPillHtml}</div>` : ''}
+                    ${item.note ? `<div class="pc-card-note" style="font-size:11px; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:4px 7px; line-height:1.4; word-break:break-word;">📝 ${linkifyHtml(item.note)}</div>` : ''}
                     ${dupBadge}
                     ${distBadge}
                     ${item.missingFields && item.missingFields.length > 0 ? `<div class="pc-missing-box" style="color:#ef4444; font-size:10px; font-weight:bold; background:#fee2e2; padding:2px 6px; border-radius:5px; border:1px solid #f87171;">⚠️ 缺少：${item.missingFields.join('、')}</div>` : ''}
@@ -10966,6 +10974,7 @@ const distKey = `${cityName}__${distName}`;
                     ${item.subname ? `<div style="font-size:11px; color:#64748b; font-weight:600; margin-top:-2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(item.subname)}</div>` : ''}
                     ${timeHtml}
                     <div class="card-sub"><span>🌍 ${safeC || '未提供'}${item.city ? ` · ${escapeHtml(item.city)}` : ''}${item.district ? ` ${escapeHtml(item.district)}` : ''}</span><div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">${providerHtml}${sgTagBadge}${item.auth ? `<span title="${escapeHtml(item.auth)}" style="background:#f5f3ff; color:#6d28d9; border:1px solid #ddd6fe; padding:1px 5px; border-radius:5px; font-size:10px; font-weight:700; display:inline-flex; align-items:center; gap:2px; cursor:default;">🔑 ${escapeHtml(item.auth)}</span>` : ''}</div></div>
+                    ${(item.note && !(grpFirst && (grpFirst.note || '') === item.note)) ? `<div class="sg-card-note" style="font-size:11px; color:#475569; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:4px 7px; line-height:1.4; word-break:break-word;">📝 ${linkifyHtml(item.note)}</div>` : ''}
                     ${dupBadge}
                     ${distBadge}
                     ${sgDateBadge}
@@ -11281,6 +11290,7 @@ const distKey = `${cityName}__${distName}`;
                                         metaParts.push(`⏱ ${formatSgCooldownLabel(cdVal, true)}`);
                                     }
                                 }
+                                const noteHtml = (firstItem && firstItem.note) ? `<div class="sq-meta-line" style="white-space:normal; word-break:break-word;">📝 ${linkifyHtml(firstItem.note)}</div>` : '';
                                 const metaPillsHtml = metaParts.length > 0 ? `<div class="sq-meta-line">${metaParts.join(' · ')}</div>` : '';
 
                                 // 領取進度條與最早下次可領日
@@ -11343,6 +11353,7 @@ const distKey = `${cityName}__${distName}`;
                                     </div>
                                     ${progressHtml}
                                     ${metaPillsHtml}
+                                    ${noteHtml}
                                     <div class="sq-btn-row">${groupClaimBtnHtml}${groupCopyBtnHtml}</div>
                                 `;
                                 ah.addEventListener('click', () => toggleGroup(actId));
