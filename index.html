@@ -28,7 +28,7 @@
 
     <!-- 引入 OpenCC-js 用於簡轉繁 -->
     <script src="https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js"></script>
-    <link rel="stylesheet" href="css/style.css?v=202612011420">
+    <link rel="stylesheet" href="css/style.css?v=202612040246">
     <script src="https://unpkg.com/@googlemaps/markerclusterer/dist/index.min.js"></script>
 </head>
 <body>
@@ -1311,6 +1311,19 @@
                             </div>
                         </div>
                     </div>
+                    <div class="input-group" id="post-sg-open-container" style="margin:0;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
+                            <label style="color:#854d0e; font-size:11px; margin:0; font-weight:700;">活動開始日期 <span style="color:#9ca3af; font-size:10px; font-weight:normal;">(選填)</span></label>
+                            <button type="button" onclick="document.getElementById('post-sg-open-date').value='';updateSgDateTimeValue('post-sg-open')" style="background:#fff; border:1px solid #cbd5e1; color:#64748b; border-radius:4px; font-size:10px; padding:1px 6px; cursor:pointer; font-weight:bold; line-height:1.2;">清除</button>
+                        </div>
+                        <div style="display:flex; gap:4px; align-items:center;">
+                            <input type="hidden" id="post-sg-open">
+                            <input type="date" id="post-sg-open-date" onchange="updateSgDateTimeValue('post-sg-open')" class="input-base" style="border:1px solid #facc15; background:#fff; padding:5px 8px; font-size:12px; flex:1; min-width:0;">
+                            <select id="post-sg-open-hour" data-default="00" onchange="updateSgDateTimeValue('post-sg-open')" class="input-base sg-24h-hour" style="border:1px solid #facc15; background:#fff; padding:5px 4px; font-size:12px; width:56px; flex:0 0 auto; text-align:center;" title="時 (24小時制)"></select>
+                            <span style="color:#854d0e; font-weight:bold; font-size:12px;">:</span>
+                            <select id="post-sg-open-min" data-default="00" onchange="updateSgDateTimeValue('post-sg-open')" class="input-base sg-24h-min" style="border:1px solid #facc15; background:#fff; padding:5px 4px; font-size:12px; width:56px; flex:0 0 auto; text-align:center;" title="分"></select>
+                        </div>
+                    </div>
                         <div style="display:flex; flex-direction:row; gap:6px;">
                             <div class="input-group" style="flex:1; margin:0;">
                                 <label style="color:#854d0e; font-size:11px; margin-bottom:2px; font-weight:700;">幾天可領取</label>
@@ -1327,16 +1340,6 @@
                                     </select>
                                     <input type="number" id="post-sg-cooldown-custom" min="1" max="365" placeholder="天數" style="display:none; width:60px; border:1px solid #facc15; border-radius:8px; padding:5px 6px; font-size:12px; background:#fff;">
                                 </div>
-                            </div>
-                            <div class="input-group" style="flex:1; margin:0;">
-                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
-                                    <label style="color:#854d0e; margin:0; font-size:11px; font-weight:700;">上次領取日期</label>
-                                    <div style="display:flex; gap:4px; align-items:center;">
-                                        <button type="button" onclick="setTodayDate('post-sg-last')" style="background:#fef08a; border:1px solid #facc15; color:#854d0e; border-radius:4px; font-size:10px; padding:1px 6px; cursor:pointer; font-weight:bold; line-height:1.2;">今日</button>
-                                        <button type="button" onclick="clearInputDate('post-sg-last')" style="background:#fff; border:1px solid #cbd5e1; color:#64748b; border-radius:4px; font-size:10px; padding:1px 6px; cursor:pointer; font-weight:bold; line-height:1.2;">清除</button>
-                                    </div>
-                                </div>
-                                <input type="date" id="post-sg-last" class="input-base" style="border:1px solid #facc15; background:#fff; padding:5px 8px; font-size:12px;">
                             </div>
                         </div>
                     <!-- 批次輸入區塊 (活動名稱/型態/日期設定在上方共用欄位) -->
@@ -1777,6 +1780,19 @@
                             </div>
                         </div>
                     </div>
+                    <div class="input-group" id="edit-post-sg-open-container" style="margin:0;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
+                            <label style="color:#854d0e; font-size:11px; margin:0; font-weight:700;">活動開始日期 <span style="color:#9ca3af; font-size:10px; font-weight:normal;">(選填)</span></label>
+                            <button type="button" onclick="document.getElementById('edit-post-sg-open-date').value='';updateSgDateTimeValue('edit-post-sg-open')" style="background:#fff; border:1px solid #cbd5e1; color:#64748b; border-radius:4px; font-size:10px; padding:1px 6px; cursor:pointer; font-weight:bold; line-height:1.2;">清除</button>
+                        </div>
+                        <div style="display:flex; gap:4px; align-items:center;">
+                            <input type="hidden" id="edit-post-sg-open">
+                            <input type="date" id="edit-post-sg-open-date" onchange="updateSgDateTimeValue('edit-post-sg-open')" class="input-base" style="border:1px solid #facc15; background:#fff; padding:5px 8px; font-size:12px; flex:1; min-width:0;">
+                            <select id="edit-post-sg-open-hour" data-default="00" onchange="updateSgDateTimeValue('edit-post-sg-open')" class="input-base sg-24h-hour" style="border:1px solid #facc15; background:#fff; padding:5px 4px; font-size:12px; width:56px; flex:0 0 auto; text-align:center;" title="時 (24小時制)"></select>
+                            <span style="color:#854d0e; font-weight:bold; font-size:12px;">:</span>
+                            <select id="edit-post-sg-open-min" data-default="00" onchange="updateSgDateTimeValue('edit-post-sg-open')" class="input-base sg-24h-min" style="border:1px solid #facc15; background:#fff; padding:5px 4px; font-size:12px; width:56px; flex:0 0 auto; text-align:center;" title="分"></select>
+                        </div>
+                    </div>
                     <div style="display:flex; flex-direction:row; gap:6px; padding-top:4px; border-top:1px dashed #fde047;">
                         <div class="input-group" style="flex:1; margin:0;">
                             <label style="color:#854d0e; font-size:11px; margin-bottom:2px; font-weight:700;">幾天可領取</label>
@@ -2095,9 +2111,9 @@
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script src="js/family-data.js?v=202612040127"></script>
-    <script>const APP_VERSION = "2026.12.04.0127";</script>
-    <script src="js/main.js?v=202612040127"></script>
+    <script src="js/family-data.js?v=202612040246"></script>
+    <script>const APP_VERSION = "2026.12.04.0246";</script>
+    <script src="js/main.js?v=202612040246"></script>
     <script src="js/autofill.js?v=1793651958949"></script>
 </body>
 </html>

@@ -4769,3 +4769,28 @@ body.map-tab-active #view-map {
     transform: translateY(-1px);
     box-shadow: 0 3px 10px rgba(15, 23, 42, 0.07);
 }
+
+/* 群組卡片說明：預設顯示 2 行，點擊展開完整內容並讓卡片自動長高 */
+.sq-group-header.has-note { height: auto; }
+.sq-note-line {
+    width: 100%;
+    font-size: 11px;
+    font-weight: 600;
+    color: #475569;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 4px 7px;
+    line-height: 1.45;
+    white-space: normal;
+    word-break: break-word;
+    box-sizing: border-box;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    cursor: pointer;
+}
+.sq-note-line.expanded { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.sq-group-header.has-note { height: auto; min-height: 166px; }
+.sq-group-header.has-note > * { flex-shrink: 0; }

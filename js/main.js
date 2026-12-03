@@ -2698,6 +2698,7 @@
                     sgDailyEnd: cloudData[key].sgDailyEnd || null,
                     sgActivity: cloudData[key].sgActivity || "",
                     sgSubActivity: cloudData[key].sgSubActivity || "",
+                    sgOpenDate: cloudData[key].sgOpenDate || "",
                     sgCooldown: cloudData[key].sgCooldown || "",
                     sgLast: "" // sgLast 屬個人記錄，不從共享資料庫讀取，由下方 localStorage 合併
                 });
@@ -4906,6 +4907,8 @@
                 pushData.sgActivity = sgActivityEl ? sgActivityEl.value.trim() : '';
                 const sgSubEl = document.getElementById('post-sg-sub');
                 if (sgSubEl && sgSubEl.value.trim()) pushData.sgSubActivity = sgSubEl.value.trim();
+                const sgOpenEl = document.getElementById('post-sg-open');
+                if (pushData.sgType !== '期間' && sgOpenEl && sgOpenEl.value) pushData.sgOpenDate = sgOpenEl.value;
                 if (pushData.sgType === '期間') {
                     pushData.sgStart = document.getElementById('post-sg-start').value || '';
                     pushData.sgEnd = document.getElementById('post-sg-end').value || '';
@@ -5155,6 +5158,10 @@
                     }
                 })();
                 document.getElementById('edit-post-sg-last').value = item.sgLast ? item.sgLast.slice(0, 10) : '';
+                const editOpenEl = document.getElementById('edit-post-sg-open');
+                if (editOpenEl) { editOpenEl.value = item.sgOpenDate || ''; syncSgDateTimeUI('edit-post-sg-open'); }
+                const editOpenBox = document.getElementById('edit-post-sg-open-container');
+                if (editOpenBox) editOpenBox.style.display = item.sgType === '期間' ? 'none' : 'block';
             } else {
                 document.getElementById('edit-post-sg-fields').style.display = 'none';
             }
@@ -5246,6 +5253,8 @@
         if (sgType && datesEl) {
             datesEl.style.display = sgType.value === '期間' ? 'flex' : 'none';
         }
+        const openBox = document.getElementById(prefix + '-sg-open-container');
+        if (sgType && openBox) openBox.style.display = sgType.value === '期間' ? 'none' : 'block';
     };
 
     function togglePostcardTimeEdit() {
@@ -5352,6 +5361,8 @@
                 const sgSubVal = document.getElementById('edit-post-sg-sub').value.trim();
                 if (sgSubVal) updates.sgSubActivity = sgSubVal;
                 else updates.sgSubActivity = null;
+                const editOpenVal = (document.getElementById('edit-post-sg-open')?.value || '').trim();
+                updates.sgOpenDate = (updates.sgType !== '期間' && editOpenVal) ? editOpenVal : null;
                 if (updates.sgType === '期間') {
                     updates.sgStart = document.getElementById('edit-post-sg-start').value || '';
                     updates.sgEnd = document.getElementById('edit-post-sg-end').value || '';
@@ -5395,6 +5406,7 @@
                 updates.sgType = null;
                 updates.sgActivity = null;
                 updates.sgSubActivity = null;
+                updates.sgOpenDate = null;
                 updates.sgStart = null;
                 updates.sgEnd = null;
                 updates.sgDailyStart = null;
@@ -5923,6 +5935,16 @@
                 today.setHours(0, 0, 0, 0);
                 const startDay = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
                 daysUntilStart = Math.max(0, Math.round((startDay.getTime() - today.getTime()) / 86400000));
+            }
+        }
+        if (item.sgType !== '期間' && item.sgOpenDate) {
+            const openRaw = String(item.sgOpenDate);
+            const openDate = new Date(openRaw.includes('T') ? openRaw : (openRaw.slice(0, 10) + 'T00:00:00'));
+            if (!isNaN(openDate.getTime()) && nowMs < openDate.getTime()) {
+                hasStarted = false;
+                const today0 = new Date();
+                today0.setHours(0, 0, 0, 0);
+                daysUntilStart = Math.max(0, Math.round((openDate.getTime() - today0.getTime()) / 86400000));
             }
         }
         let daysLeft = null;
@@ -9683,6 +9705,7 @@ const distKey = `${cityName}__${distName}`;
         const sgType = sgTypeEl ? sgTypeEl.value : '常駐';
         const sgActivity = sgActivityEl ? sgActivityEl.value.trim() : '';
         const sgNote = (document.getElementById('post-note')?.value || '').trim();
+        const sgOpenDate = (document.getElementById('post-sg-open')?.value || '').trim();
         const sgStart = sgStartEl ? sgStartEl.value : '';
         const sgEnd = sgEndEl ? sgEndEl.value : '';
         const sgDailyStart = sgDailyStartEl ? sgDailyStartEl.value : '';
@@ -9734,6 +9757,7 @@ const distKey = `${cityName}__${distName}`;
             }
             pushData.sgCooldown = sgCooldown;
             if (sgNote) pushData.note = sgNote;
+            if (sgType !== '期間' && sgOpenDate) pushData.sgOpenDate = sgOpenDate;
             dbRef('postcards').push(pushData);
             success++;
         }
@@ -11284,13 +11308,16 @@ const distKey = `${cityName}__${distName}`;
                                     }
                                 }
 
+                                if (firstItem && firstItem.sgType !== '期間' && firstItem.sgOpenDate) {
+                                    metaParts.push(`🚀 ${formatSgPeriodDisplay(firstItem.sgOpenDate, false, false)} 開始`);
+                                }
                                 if (firstItem) {
                                     const cdVal = resolveSgCooldown(firstItem);
                                     if (cdVal && !firstItem._localIsDisc) {
                                         metaParts.push(`⏱ ${formatSgCooldownLabel(cdVal, true)}`);
                                     }
                                 }
-                                const noteHtml = (firstItem && firstItem.note) ? `<div class="sq-meta-line" style="white-space:normal; word-break:break-word;">📝 ${linkifyHtml(firstItem.note)}</div>` : '';
+                                const noteHtml = (firstItem && firstItem.note) ? `<div class="sq-note-line">📝 ${linkifyHtml(firstItem.note)}</div>` : '';
                                 const metaPillsHtml = metaParts.length > 0 ? `<div class="sq-meta-line">${metaParts.join(' · ')}</div>` : '';
 
                                 // 領取進度條與最早下次可領日
@@ -11357,6 +11384,21 @@ const distKey = `${cityName}__${distName}`;
                                     <div class="sq-btn-row">${groupClaimBtnHtml}${groupCopyBtnHtml}</div>
                                 `;
                                 ah.addEventListener('click', () => toggleGroup(actId));
+                                const noteLineEl = ah.querySelector('.sq-note-line');
+                                if (noteLineEl) {
+                                    window._sqNoteExpanded = window._sqNoteExpanded || new Set();
+                                    ah.classList.add('has-note');
+                                    const applyNoteState = (on) => { noteLineEl.classList.toggle('expanded', on); };
+                                    applyNoteState(window._sqNoteExpanded.has(actId));
+                                    noteLineEl.title = '點擊展開 / 收合說明';
+                                    noteLineEl.addEventListener('click', (ev) => {
+                                        if (ev.target.closest('a')) return;
+                                        ev.stopPropagation();
+                                        const on = !window._sqNoteExpanded.has(actId);
+                                        if (on) window._sqNoteExpanded.add(actId); else window._sqNoteExpanded.delete(actId);
+                                        applyNoteState(on);
+                                    });
+                                }
                                 pcEl.appendChild(ah);
                                 
                                 if (!isActCol) {
