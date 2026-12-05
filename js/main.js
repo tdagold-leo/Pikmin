@@ -11883,8 +11883,12 @@ const distKey = `${cityName}__${distName}`;
         }
 
         // 切回焦點時：1. 立即檢查收件匣 2. 自動複製驗證碼
+        let lastFocusCheckTime = 0;
         async function handleAutoCopyOnFocus() {
             if (!latestReceivedCode && currentState === 'waiting') {
+                const now = Date.now();
+                if (now - lastFocusCheckTime < 1500) return;
+                lastFocusCheckTime = now;
                 log('👁️ 偵測到切回網頁，立即檢查收件匣...', 'log-info');
                 await checkInboxNow();
             }
@@ -11915,10 +11919,13 @@ const distKey = `${cityName}__${distName}`;
             return new Promise(resolve => setTimeout(resolve, ms));
         }
 
-        async function fetchWithRetry(url, options = {}, retries = 3, delay = 2000) {
+        async function fetchWithRetry(url, options = {}, retries = 3, delay = 2000, timeoutMs = 8000) {
             for (let i = 0; i < retries; i++) {
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), timeoutMs);
                 try {
-                    const res = await fetch(url, options);
+                    const fetchOpts = options.signal ? options : Object.assign({}, options, { signal: ctrl.signal });
+                    const res = await fetch(url, fetchOpts);
                     if (!res.ok) {
                         const errBody = await res.text();
                         throw new Error(`HTTP ${res.status}: ${errBody}`);
@@ -11927,6 +11934,8 @@ const distKey = `${cityName}__${distName}`;
                 } catch (err) {
                     if (i === retries - 1) throw err;
                     await sleep(delay);
+                } finally {
+                    clearTimeout(timer);
                 }
             }
         }
@@ -12631,7 +12640,12 @@ const distKey = `${cityName}__${distName}`;
 
         // 從信件 HTML 與主旨精準提取 4 位數驗證碼（排除版權年份與 HTML 屬性）
         function extractVerificationCode(htmlContent, subject = '') {
-            const subjMatch = String(subject).match(/(?:驗證碼|認證碼|認証コード|code)[:：\s]*(\d{4})\b/i);
+            const subjStr = String(subject || '');
+            // 0. 任天堂主旨常見格式：【5325】Nintendo Account：驗證電子郵件信箱 / [5325]
+            const bracketMatch = subjStr.match(/[【\[「]\s*(\d{4})\s*[】\]」]/);
+            if (bracketMatch) return bracketMatch[1];
+
+            const subjMatch = subjStr.match(/(?:驗證碼|認證碼|認証コード|code)[:：\s]*(\d{4})\b/i);
             if (subjMatch) return subjMatch[1];
 
             const plainText = String(htmlContent || '')
@@ -12678,41 +12692,71 @@ const distKey = `${cityName}__${distName}`;
             }
         }
 
-        // 獨立收信檢查函式
+        // 獨立收信檢查函式（帶併發鎖，避免切回網頁與輪詢同時送出多筆請求）
+        let activeCheckInboxPromise = null;
         async function checkInboxNow() {
+            if (latestReceivedCode) return latestReceivedCode;
+            if (activeCheckInboxPromise) return activeCheckInboxPromise;
+
             const session = getMailSession();
             if (!session || !session.token) {
                 log('ℹ️ 目前沒有進行中的驗證信階段。請點擊第 1 步產生帳號。');
                 return null;
             }
 
-            try {
-                // GuerrillaMail 的 token 存在 session.token
-                const sidToken = session.token;
-                const msgsRes = await fetchWithRetry(`https://api.guerrillamail.com/ajax.php?f=get_email_list&offset=0&sid_token=${sidToken}`, { method: 'GET' }, 2, 1000);
+            const runIdAtStart = currentRunId;
+            activeCheckInboxPromise = (async () => {
+                try {
+                    // GuerrillaMail 的 token 存在 session.token
+                    const sidToken = session.token;
+                    const msgsRes = await fetchWithRetry(`https://api.guerrillamail.com/ajax.php?f=get_email_list&offset=0&sid_token=${sidToken}`, { method: 'GET' }, 2, 1000, 8000);
 
-                const messages = msgsRes.list;
-                // 過濾掉 GuerrillaMail 的歡迎信 (mail_id = 1)
-                const realMessages = messages ? messages.filter(m => m.mail_from.indexOf('no-reply@guerrillamail.com') === -1) : [];
-                
-                if (realMessages && realMessages.length > 0) {
-                    const mailId = realMessages[0].mail_id;
-                    const mailSubject = realMessages[0].mail_subject || '新信件';
-                    log(`📧 收到信件 [${mailSubject}]，正在解析驗證碼...`);
+                    const messages = msgsRes && msgsRes.list;
+                    // 過濾掉 GuerrillaMail 的歡迎信 (mail_id = 1)
+                    const realMessages = messages ? messages.filter(m => m.mail_from && m.mail_from.indexOf('no-reply@guerrillamail.com') === -1) : [];
 
-                    const mailRes = await fetchWithRetry(`https://api.guerrillamail.com/ajax.php?f=fetch_email&email_id=${mailId}&sid_token=${sidToken}`, { method: 'GET' }, 2, 1000);
+                    if (realMessages && realMessages.length > 0) {
+                        const mailId = realMessages[0].mail_id;
+                        const mailSubject = realMessages[0].mail_subject || '新信件';
+                        const mailExcerpt = realMessages[0].mail_excerpt || '';
+                        log(`📧 收到信件 [${mailSubject}]，正在解析驗證碼...`);
 
-                    const htmlContent = mailRes.mail_body || '';
-                    const verificationCode = extractVerificationCode(htmlContent, mailSubject);
-                    if (verificationCode) {
-                        handleCodeReceived(verificationCode);
-                        return verificationCode;
+                        // 1. 優先直接從主旨解析驗證碼，避免再發第二次 fetch_email 請求而卡住
+                        const subjectCode = extractVerificationCode('', mailSubject);
+                        if (subjectCode) {
+                            if (runIdAtStart !== currentRunId) return null;
+                            handleCodeReceived(subjectCode);
+                            return subjectCode;
+                        }
+
+                        // 2. 主旨無驗證碼時再抓信件內文（失敗時退回使用摘要 mail_excerpt 嘗試解析）
+                        let htmlContent = '';
+                        try {
+                            const mailRes = await fetchWithRetry(`https://api.guerrillamail.com/ajax.php?f=fetch_email&email_id=${mailId}&sid_token=${sidToken}`, { method: 'GET' }, 2, 1000, 8000);
+                            htmlContent = (mailRes && mailRes.mail_body) ? mailRes.mail_body : '';
+                        } catch (fetchErr) {
+                            console.warn('Fetch email body error:', fetchErr);
+                            log('⚠️ 讀取信件內文超時或失敗，改以摘要嘗試解析並將自動重試...', 'log-info');
+                        }
+
+                        const verificationCode = extractVerificationCode(htmlContent || mailExcerpt, mailSubject);
+                        if (verificationCode) {
+                            if (runIdAtStart !== currentRunId) return null;
+                            handleCodeReceived(verificationCode);
+                            return verificationCode;
+                        }
                     }
+                } catch (err) {
+                    console.warn('Check inbox error:', err);
                 }
-            } catch (err) {
-                console.warn('Check inbox error:', err);
+                return null;
+            })();
+
+            try {
+                return await activeCheckInboxPromise;
+            } finally {
+                activeCheckInboxPromise = null;
             }
-            return null;
         }
 
         // 處理成功取得驗證碼後的 UI、音效與複製（輪替延後至點擊複製驗證碼後執行，避免跳轉錯人）
