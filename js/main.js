@@ -5811,9 +5811,11 @@
     }
     window.toggleGroup = toggleGroup;
 
+    let pcFilterDrawerCollapsed = true;
+
     function syncPcLayoutAndDrawerUI() {
         const isWall = localStorage.getItem('pikmin_pc_layout') === 'wall';
-        const isDrawerCol = localStorage.getItem('pikmin_pc_drawer_collapsed') !== '0';
+        const isDrawerCol = pcFilterDrawerCollapsed;
         const pcContainer = document.getElementById('postcard-container');
         const layoutBtn = document.getElementById('pc-layout-toggle-btn');
         const drawerEl = document.getElementById('pc-filter-drawer');
@@ -5841,8 +5843,7 @@
     };
 
     window.togglePcFilterDrawer = function() {
-        const cur = localStorage.getItem('pikmin_pc_drawer_collapsed') !== '0';
-        localStorage.setItem('pikmin_pc_drawer_collapsed', cur ? '0' : '1');
+        pcFilterDrawerCollapsed = !pcFilterDrawerCollapsed;
         syncPcLayoutAndDrawerUI();
     };
 
