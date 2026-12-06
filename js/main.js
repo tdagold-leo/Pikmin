@@ -5901,7 +5901,6 @@
     };
 
     window.copyPostcardCoordsList = function(items, btn, emptyMsg = '沒有可複製的座標！') {
-        const os = typeof detectOS === 'function' ? detectOS() : 'unknown';
         const seen = new Set();
         const lines = [];
         (items || []).forEach(item => {
@@ -5909,7 +5908,7 @@
             const normalized = normalizeCoords(String(item.coords));
             if (!normalized || seen.has(normalized)) return;
             seen.add(normalized);
-            lines.push((os === 'ios' || os === 'macos' || os === 'windows') ? normalized.replace(/,/g, ' ') : normalized);
+            lines.push(normalized);
         });
         if (lines.length === 0) {
             alert(emptyMsg);
