@@ -10516,35 +10516,38 @@ const distKey = `${cityName}__${distName}`;
                 const isFavActive = (filterState === 'fav');
                 const isRecActive = (recentFilter === '1' || recentFilter === '3');
 
-                statsEl.style.display = 'grid';
+                statsEl.style.display = 'block';
                 statsEl.innerHTML = `
-                    <button type="button" class="pc-stat-card ${isAllActive ? 'active-all' : ''}" onclick="setPcStatQuickFilter('all')" title="點擊顯示全部明信片">
-                        <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
-                            <span style="font-size:11.5px; font-weight:800; opacity:0.85;">📚 全部明信片</span>
-                            ${filteredPc.length !== cntAll ? `<span style="font-size:10px; font-weight:800; padding:1px 5px; border-radius:999px; background:rgba(59,130,246,0.18); color:${isAllActive ? '#93c5fd' : '#2563eb'};">顯示 ${filteredPc.length}</span>` : ''}
+                    <div class="pc-stats-unified">
+                        <div class="pc-stats-row">
+                            <button type="button" class="pc-stat-cell ${isAllActive ? 'active-all' : ''}" onclick="setPcStatQuickFilter('all')" title="點擊顯示全部明信片">
+                                <span class="pc-stat-lbl">全部</span>
+                                <span class="pc-stat-val">${cntAll}</span>
+                                <span class="pc-stat-sub">${filteredPc.length !== cntAll ? `<span class="pc-stat-pill-blue">顯示 ${filteredPc.length}</span>` : '筆'}</span>
+                            </button>
+                            <button type="button" class="pc-stat-cell ${isColActive ? 'active-collected' : ''}" onclick="setPcStatQuickFilter('collected')" title="點擊篩選「我的收藏」">
+                                <span class="pc-stat-lbl" style="color:#b45309;">已收藏</span>
+                                <span class="pc-stat-val" style="color:#92400e;">${cntCollected}</span>
+                                <span class="pc-stat-sub" style="color:#b45309; font-weight:800;">${collectedPct}%</span>
+                            </button>
+                            <button type="button" class="pc-stat-cell ${isFavActive ? 'active-fav' : ''}" onclick="setPcStatQuickFilter('fav')" title="點擊篩選「我的最愛」">
+                                <span class="pc-stat-lbl" style="color:#e11d48;">我的最愛</span>
+                                <span class="pc-stat-val" style="color:#be123c;">${cntFav}</span>
+                                <span class="pc-stat-sub">筆</span>
+                            </button>
+                            <button type="button" class="pc-stat-cell ${isRecActive ? 'active-recent' : ''}" onclick="setPcStatQuickFilter('recent3')" title="點擊切換：近 3 天新增 → 最新 1 天 → 全部">
+                                <span class="pc-stat-lbl" style="color:#0369a1;">${recentFilter === '1' ? '最新1天' : '近3天'}</span>
+                                <span class="pc-stat-val" style="color:#0c4a6e;">${recentFilter === '1' ? cnt1d : cnt3d}</span>
+                                <span class="pc-stat-sub" style="color:#0284c7;">今日 +${cnt1d}</span>
+                            </button>
                         </div>
-                        <div class="pc-stat-num" style="font-size:19px; font-weight:900; line-height:1.2;">${cntAll} <span style="font-size:11px; font-weight:700; opacity:0.75;">筆</span></div>
-                    </button>
-                    <button type="button" class="pc-stat-card ${isColActive ? 'active-collected' : ''}" onclick="setPcStatQuickFilter('collected')" title="點擊篩選「我的收藏」，點右上角篩選「尚未收藏」">
-                        <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:4px;">
-                            <span style="font-size:11.5px; font-weight:800; color:#b45309;">⭐ 已收藏 (${collectedPct}%)</span>
-                            <span onclick="event.stopPropagation(); setPcStatQuickFilter('uncollected');" style="font-size:10px; font-weight:800; padding:1px 6px; border-radius:999px; background:${filterState === 'uncollected' ? '#d97706' : '#fef3c7'}; color:${filterState === 'uncollected' ? '#fff' : '#92400e'}; border:1px solid #fcd34d;" title="點擊篩選：尚未收藏">未收 ${cntUncollected}</span>
+                        <div class="pc-stats-bar-wrap">
+                            <div class="pc-stats-bar-track" title="收藏進度 ${cntCollected} / ${cntAll} (${collectedPct}%)">
+                                <div class="pc-stats-bar-fill" style="width:${collectedPct}%;"></div>
+                            </div>
+                            <button type="button" class="pc-stat-uncol-btn ${filterState === 'uncollected' ? 'active' : ''}" onclick="setPcStatQuickFilter('uncollected')" title="點擊篩選：尚未收藏">未收 ${cntUncollected}</button>
                         </div>
-                        <div class="pc-stat-num" style="font-size:19px; font-weight:900; color:#92400e; line-height:1.2;">${cntCollected} <span style="font-size:11px; font-weight:700;">/ ${cntAll}</span></div>
-                    </button>
-                    <button type="button" class="pc-stat-card ${isFavActive ? 'active-fav' : ''}" onclick="setPcStatQuickFilter('fav')" title="點擊篩選「我的最愛」">
-                        <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
-                            <span style="font-size:11.5px; font-weight:800; color:#e11d48;">❤️ 我的最愛</span>
-                        </div>
-                        <div class="pc-stat-num" style="font-size:19px; font-weight:900; color:#be123c; line-height:1.2;">${cntFav} <span style="font-size:11px; font-weight:700;">筆</span></div>
-                    </button>
-                    <button type="button" class="pc-stat-card ${isRecActive ? 'active-recent' : ''}" onclick="setPcStatQuickFilter('recent3')" title="點擊切換：近 3 天新增 → 最新 1 天 → 全部">
-                        <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:4px;">
-                            <span style="font-size:11.5px; font-weight:800; color:#0369a1;">🆕 ${recentFilter === '1' ? '最新 1 天' : '近 3 天新增'}</span>
-                            <span style="font-size:10px; font-weight:800; padding:1px 6px; border-radius:999px; background:#e0f2fe; color:#0284c7; border:1px solid #bae6fd;">今日 +${cnt1d}</span>
-                        </div>
-                        <div class="pc-stat-num" style="font-size:19px; font-weight:900; color:#0c4a6e; line-height:1.2;">${recentFilter === '1' ? cnt1d : cnt3d} <span style="font-size:11px; font-weight:700;">筆</span></div>
-                    </button>
+                    </div>
                 `;
             }
         } else {
@@ -11078,40 +11081,50 @@ const distKey = `${cityName}__${distName}`;
                 const allCol = groupCollectedCount === totalInGroup && totalInGroup > 0;
                 const colPct = totalInGroup > 0 ? Math.min(100, Math.round((groupCollectedCount / totalInGroup) * 100)) : 0;
 
-                let groupReminders = '';
-                if (!isGoldbasinMode) {
-                    groupReminders += `<span style="background:${allCol ? '#dcfce7' : '#fef3c7'}; color:${allCol ? '#15803d' : '#92400e'}; border:1px solid ${allCol ? '#86efac' : '#fde68a'}; font-size:10.5px; font-weight:800; padding:1.5px 5.5px; border-radius:999px; white-space:nowrap; flex-shrink:0;" title="已收藏 ${groupCollectedCount} / 共 ${totalInGroup} 筆 (${colPct}%)">⭐<span class="pc-only-desktop"> 已收</span> ${groupCollectedCount}/${totalInGroup}</span>`;
-                }
-                if (hasMissingGroup) groupReminders += `<span style="color:#dc2626; font-size:10.5px; font-weight:800; background:#fef2f2; border:1px solid #fca5a5; padding:1.5px 5px; border-radius:999px; white-space:nowrap; flex-shrink:0;" title="含有缺漏資料">⚠️缺</span>`;
-                if (groupDupCount > 0) groupReminders += `<span style="color:#b45309; font-size:10.5px; font-weight:800; background:#fffbeb; border:1px solid #fcd34d; padding:1.5px 5px; border-radius:999px; white-space:nowrap; flex-shrink:0;" title="含有 ${groupDupCount} 筆重複收藏">🔄<span class="pc-only-desktop"> 重複</span>${groupDupCount}</span>`;
-                if (hasClaimableGroup) groupReminders += `<span style="color:#d97706; font-size:10.5px; font-weight:800; background:#fffbeb; border:1px solid #fcd34d; padding:1.5px 5px; border-radius:999px; white-space:nowrap; flex-shrink:0;">🎁可拿</span>`;
+                let groupStatusBadges = '';
+                if (hasMissingGroup) groupStatusBadges += `<span class="pc-gb-badge pc-gb-badge-miss" title="含有缺漏資料">缺</span>`;
+                if (groupDupCount > 0) groupStatusBadges += `<span class="pc-gb-badge pc-gb-badge-dup" title="含有 ${groupDupCount} 筆重複收藏">🔄${groupDupCount}</span>`;
+                if (hasClaimableGroup) groupStatusBadges += `<span class="pc-gb-badge pc-gb-badge-claim">🎁可拿</span>`;
 
                 const groupCopyBtn = (!isGoldbasinMode && groupCoordCount > 0)
-                    ? `<button type="button" onclick="copyPostcardTypeCoords('${escapeHtml(type).replace(/'/g, "\\'")}', event)" style="flex-shrink:0; background:#f8fafc; color:#334155; border:1px solid #cbd5e1; border-radius:999px; padding:3px 7px; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap;" title="複製此分類所有明信片座標 (${groupCoordCount} 筆)">📋<span class="pc-only-desktop"> 座標 </span>(${groupCoordCount})</button>`
+                    ? `<button type="button" class="pc-gb-copy-btn" onclick="copyPostcardTypeCoords('${escapeHtml(type).replace(/'/g, "\\'")}', event)" title="複製此分類所有明信片座標 (${groupCoordCount} 筆)">📋<span class="pc-only-desktop"> 座標</span> ${groupCoordCount}</button>`
                     : '';
 
-                const progressBarHtml = (!isGoldbasinMode && totalInGroup > 0)
-                    ? `<div style="position:absolute; left:0; bottom:0; width:100%; height:2.5px; background:#f1f5f9; pointer-events:none;"><div style="height:100%; width:${colPct}%; background:${allCol ? '#22c55e' : '#f59e0b'}; transition:width 0.25s;"></div></div>`
-                    : '';
-
-                const pctBadge = (!isGoldbasinMode && totalInGroup > 0)
-                    ? `<span style="font-size:11px; font-weight:800; color:${allCol ? '#15803d' : '#64748b'}; white-space:nowrap; flex-shrink:0;">${colPct}%</span>`
-                    : '';
-
-                gHead.innerHTML = `
-                    <div class="pc-group-badges-scroll" style="display:flex; align-items:center; gap:5px; min-width:0; flex:1; overflow-x:auto; scrollbar-width:none;">
-                        <div style="background:${pastelBg}; border:1px solid ${borderColor}; color:${darkText}; padding:3px 9px; border-radius:9px; display:inline-flex; align-items:center; gap:4px; font-size:13px; font-weight:800; white-space:nowrap; flex-shrink:0;">
-                            <span>${arrow} ${escapeHtml(type)}</span>
-                            <span style="background:rgba(255,255,255,0.85); padding:0.5px 5.5px; border-radius:7px; font-size:11px; font-weight:900;">${totalInGroup}<span class="pc-only-desktop"> 筆</span></span>
+                if (!isGoldbasinMode) {
+                    gHead.innerHTML = `
+                        <div class="pc-gb-top">
+                            <div class="pc-gb-title-wrap">
+                                <span class="pc-gb-arrow">${arrow}</span>
+                                <span class="pc-gb-name">${escapeHtml(type)}</span>
+                                <span class="pc-gb-count">${totalInGroup}</span>
+                            </div>
+                            <div class="pc-gb-actions">
+                                ${groupStatusBadges}
+                                ${groupCopyBtn}
+                            </div>
                         </div>
-                        ${groupReminders}
-                    </div>
-                    <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                        ${pctBadge}
-                        ${groupCopyBtn}
-                    </div>
-                    ${progressBarHtml}
-                `;
+                        <div class="pc-gb-bottom">
+                            <div class="pc-gb-bar-track" title="已收藏 ${groupCollectedCount} / 共 ${totalInGroup} 筆 (${colPct}%)">
+                                <div class="pc-gb-bar-fill ${allCol ? 'is-full' : ''}" style="width:${colPct}%;"></div>
+                            </div>
+                            <span class="pc-gb-ratio">${groupCollectedCount}/${totalInGroup}</span>
+                            <span class="pc-gb-pct ${allCol ? 'is-full' : ''}">${colPct}%</span>
+                        </div>
+                    `;
+                } else {
+                    gHead.innerHTML = `
+                        <div class="pc-gb-top">
+                            <div class="pc-gb-title-wrap">
+                                <span class="pc-gb-arrow">${arrow}</span>
+                                <span class="pc-gb-name">${escapeHtml(type)}</span>
+                                <span class="pc-gb-count">${totalInGroup}</span>
+                            </div>
+                            <div class="pc-gb-actions">
+                                ${groupStatusBadges}
+                            </div>
+                        </div>
+                    `;
+                }
 
                 gHead.addEventListener('click', () => toggleGroup(groupId));
                 pcEl.appendChild(gHead);
