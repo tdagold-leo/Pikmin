@@ -2126,10 +2126,46 @@
         }
     }
 
+    // 手動標記「非重複」配對儲存（本機 localStorage + 隨同步代號雲端同步）
+    function getPcDupIgnoreMap() {
+        try {
+            const raw = JSON.parse(localStorage.getItem('pikmin_pc_dup_ignore_map') || '{}');
+            return (raw && typeof raw === 'object') ? raw : {};
+        } catch (e) {
+            return {};
+        }
+    }
+    function makePcDupPairKey(idA, idB) {
+        const clean = (v) => String(v || '').replace(/[.#$\[\]\/]/g, '_');
+        return [clean(idA), clean(idB)].sort().join('__');
+    }
+    window.ignorePostcardDupPair = function(idA, partnerIdsCsv, event) {
+        if (event) event.stopPropagation();
+        const partnerIds = String(partnerIdsCsv || '').split(',').filter(Boolean);
+        if (!idA || partnerIds.length === 0) return;
+        const map = getPcDupIgnoreMap();
+        const changed = {};
+        const ts = Date.now();
+        partnerIds.forEach(pid => {
+            const k = makePcDupPairKey(idA, pid);
+            map[k] = ts;
+            changed[k] = ts;
+        });
+        try {
+            localStorage.setItem('pikmin_pc_dup_ignore_map', JSON.stringify(map));
+            if (typeof currentSyncId !== 'undefined' && currentSyncId) {
+                dbRef('user_pc_dup_ignore/' + currentSyncId).update(changed);
+            }
+        } catch (e) {}
+        _pcDupMemo.clear();
+        updateView();
+    };
+
     // 重複偵測結果快取：點擊群組展開/折疊時資料並未改變，避免每次重跑 O(n²) 比對造成卡頓
     const _pcDupMemo = new Map();
     function _pcDupSignature(list, cache) {
-        let sig = list.length + '#' + Object.keys(cache).length + '#';
+        const ignoreKeys = Object.keys(getPcDupIgnoreMap()).sort().join(',');
+        let sig = list.length + '#' + Object.keys(cache).length + '#' + ignoreKeys + '#';
         for (let i = 0; i < list.length; i++) {
             const it = list[i];
             if (!it) continue;
@@ -2152,6 +2188,7 @@
         const partnersMap = new Map();
         if (!Array.isArray(list) || list.length === 0) return partnersMap;
         const cache = getPcImgHashCache();
+        const ignoreMap = getPcDupIgnoreMap();
         const prepared = [];
         list.forEach(item => {
             if (!item || item.discontinued) return;
@@ -2173,6 +2210,7 @@
             for (let j = i + 1; j < prepared.length; j++) {
                 const b = prepared[j];
                 if (a.typeKey !== b.typeKey) continue;
+                if (ignoreMap[makePcDupPairKey(a.item.id, b.item.id)]) continue;
 
                 // 特殊金盆若不同活動名稱，且名稱也不同，不視為重複
                 if (a.typeKey === '特殊金盆' && a.actNorm && b.actNorm && a.actNorm !== b.actNorm && a.nameNorm !== b.nameNorm) {
@@ -2226,6 +2264,15 @@
                             }
                         }
                     }
+
+                    // 視覺反向排除：若僅因「同名+同地點」觸發，但兩張有不同圖片且地標指紋相似度明顯偏低 (<60%)，
+                    // 視為同地標的不同版明信片，不判為重複
+                    if (reason && a.imgUrl && b.imgUrl && a.imgUrl !== b.imgUrl && a.fp && b.fp) {
+                        const visualCheck = comparePoiFingerprints(a.fp, b.fp, true);
+                        if (visualCheck.similarity < 60) {
+                            reason = null;
+                        }
+                    }
                 }
 
                 // 規則 3：明信片「左上角地標照片區」視覺比對 (dHash + 色彩特徵)
@@ -2269,10 +2316,37 @@
         if (sgLastListenerRef) { sgLastListenerRef.off(); sgLastListenerRef = null; }
         if (window._cocoLastListenerRef) { window._cocoLastListenerRef.off(); window._cocoLastListenerRef = null; }
         if (window._familyLastListenerRef) { window._familyLastListenerRef.off(); window._familyLastListenerRef = null; }
+        if (window._dupIgnoreListenerRef) { window._dupIgnoreListenerRef.off(); window._dupIgnoreListenerRef = null; }
         if (calEventsListenerRef) { calEventsListenerRef.off(); calEventsListenerRef = null; }
         if (inputId) {
             statusEl.innerText = '已連線🟢'; statusEl.classList.add('active');
             if(indicator) indicator.innerText = '🟢 已連線';
+            // 監聽雲端「非重複」標記（跨裝置同步）
+            window._dupIgnoreListenerRef = dbRef('user_pc_dup_ignore/' + inputId);
+            window._dupIgnoreListenerRef.on('value', (snapshot) => {
+                const data = snapshot.val();
+                if (data && typeof data === 'object') {
+                    try {
+                        const local = getPcDupIgnoreMap();
+                        let pushBack = {};
+                        Object.keys(data).forEach(k => {
+                            if (data[k] && !local[k]) local[k] = data[k];
+                        });
+                        Object.keys(local).forEach(k => {
+                            if (local[k] && !data[k]) pushBack[k] = local[k];
+                        });
+                        localStorage.setItem('pikmin_pc_dup_ignore_map', JSON.stringify(local));
+                        if (Object.keys(pushBack).length > 0) dbRef('user_pc_dup_ignore/' + inputId).update(pushBack);
+                        _pcDupMemo.clear();
+                        updateView();
+                    } catch (e) {}
+                } else {
+                    try {
+                        const local = getPcDupIgnoreMap();
+                        if (Object.keys(local).length > 0) dbRef('user_pc_dup_ignore/' + inputId).update(local);
+                    } catch (e) {}
+                }
+            });
             favoritesListenerRef = dbRef('user_favorites/' + inputId);
             favoritesListenerRef.on('value', (snapshot) => { 
                 const data = snapshot.val();
@@ -10346,7 +10420,12 @@ const distKey = `${cityName}__${distName}`;
                 const prov = p.provider ? `(${escapeHtml(p.provider)})` : '';
                 return `「${escapeHtml(p.name)}」${prov} [${p.reason}]`;
             }).join('、');
-            return `<div class="pc-dup-detail-box" style="color:#b45309; font-size:10px; font-weight:bold; background:#fef3c7; padding:3px 6px; border-radius:5px; border:1px dashed #f59e0b; line-height:1.35;">⚠️ 重複收藏${detail ? `：與 ${detail}` : ''}</div>`;
+            const safeItemId = String(item.id || '').replace(/'/g, "\\'");
+            const partnerIdsCsv = partners.map(p => String(p.id || '')).filter(Boolean).join(',').replace(/'/g, "\\'");
+            const ignoreBtn = partnerIdsCsv
+                ? `<button type="button" onclick="ignorePostcardDupPair('${safeItemId}', '${partnerIdsCsv}', event)" style="margin-top:4px; display:inline-flex; align-items:center; gap:2px; font-size:10px; font-weight:800; color:#92400e; background:#fffbeb; border:1px solid #f59e0b; border-radius:4px; padding:1.5px 6px; cursor:pointer; line-height:1.3;" title="標記為同地標不同版本，不再提醒重複">✕ 非重複</button>`
+                : '';
+            return `<div class="pc-dup-detail-box" style="color:#b45309; font-size:10px; font-weight:bold; background:#fef3c7; padding:4px 6px; border-radius:5px; border:1px dashed #f59e0b; line-height:1.35;"><div>⚠️ 重複收藏${detail ? `：與 ${detail}` : ''}</div>${ignoreBtn}</div>`;
         };
 
         const filteredPc = [...postcardList].map(item => {
