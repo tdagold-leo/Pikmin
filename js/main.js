@@ -186,18 +186,39 @@
     }
 
     let selectedMushPlayer = '';
+    let selectedMushPlayerMode = 'all'; // 'all' | 'claimed' | 'joined'
     let mushQuickFilter = 'all'; // 'all' | 'active' | 'unclaimed' | '24h' | 'open_slots' | 'giant' | 'elemental'
     let currentFilteredMushrooms = [];
+
+    function mushHasPlayer(item, playerName, mode = 'all') {
+        const lower = (playerName || '').trim().toLowerCase();
+        if (!lower || !item) return false;
+        const isClaimer = (item.user || '').trim().toLowerCase() === lower;
+        const inSlots = Array.isArray(item.slots) && item.slots.some(s => {
+            const v = (s || '').trim();
+            return v !== '' && v !== '✔️' && v.toLowerCase() === lower;
+        });
+        if (mode === 'claimed') return isClaimer;
+        if (mode === 'joined') return inSlots;
+        return isClaimer || inSlots;
+    }
 
     window.toggleMushPlayerFilter = function(playerName) {
         if (window._rosterDeleteMode) return;
         const clean = (playerName || '').trim();
         if (selectedMushPlayer.toLowerCase() === clean.toLowerCase()) {
             selectedMushPlayer = '';
+            selectedMushPlayerMode = 'all';
         } else {
             selectedMushPlayer = clean;
+            selectedMushPlayerMode = 'all';
             if (mushQuickFilter === 'unclaimed') mushQuickFilter = 'all';
         }
+        updateView();
+    };
+
+    window.setMushPlayerFilterMode = function(mode) {
+        selectedMushPlayerMode = (mode === 'claimed' || mode === 'joined') ? mode : 'all';
         updateView();
     };
 
@@ -205,6 +226,7 @@
         mushQuickFilter = mode || 'all';
         if (mushQuickFilter === 'unclaimed') {
             selectedMushPlayer = '';
+            selectedMushPlayerMode = 'all';
         }
         updateView();
     };
@@ -237,28 +259,20 @@
         }).catch(() => alert('複製失敗，請手動複製。'));
     };
 
-    function renderPlayerRoster() {
-        const container = document.getElementById('player-roster');
-        if (!container) return;
-
-        // 統計每位玩家目前認領中的巨菇數量
-        const playerCounts = {};
-        (dataList || []).forEach(item => {
-            const u = (item.user || '').trim();
-            if (u) {
-                const k = u.toLowerCase();
-                playerCounts[k] = (playerCounts[k] || 0) + 1;
+    function getRosterPlayerNames() {
+        const profileUsers = userProfiles ? Object.keys(userProfiles).filter(k => userProfiles[k] && userProfiles[k].avatar) : [];
+        const specialUsers = ['官', 'y', 'f'];
+        const mushUsers = [];
+        (dataList || []).forEach(i => {
+            if (i.user && i.user.trim()) mushUsers.push(i.user.trim());
+            if (Array.isArray(i.slots)) {
+                i.slots.forEach(s => {
+                    const v = (s || '').trim();
+                    if (v && v !== '✔️') mushUsers.push(v);
+                });
             }
         });
 
-        // 收集所有有頭像設定的玩家：Firebase userProfiles
-        const profileUsers = userProfiles ? Object.keys(userProfiles).filter(k => userProfiles[k] && userProfiles[k].avatar) : [];
-        // 特殊硬編碼用戶
-        const specialUsers = ['官', 'y', 'f'];
-        // 從 dataList 收集所有曾出現的用戶名稱
-        const mushUsers = [...new Set((dataList || []).map(i => i.user).filter(u => u && u.trim()))];
-
-        // 合併並去重（以小寫比對）
         const seen = new Set();
         const allUsers = [];
         const add = (name) => {
@@ -268,6 +282,40 @@
         specialUsers.forEach(add);
         profileUsers.forEach(k => add(k.replace(/_/g, '.')));
         mushUsers.forEach(add);
+        return allUsers;
+    }
+
+    function renderPlayerRoster() {
+        const container = document.getElementById('player-roster');
+        if (!container) return;
+
+        // 分別統計每位玩家目前「認領」與「參戰（空位）」的巨菇數量
+        const claimCounts = {};
+        const joinCounts = {};
+        (dataList || []).forEach(item => {
+            const u = (item.user || '').trim();
+            if (u) {
+                const k = u.toLowerCase();
+                claimCounts[k] = (claimCounts[k] || 0) + 1;
+            }
+            if (Array.isArray(item.slots)) {
+                const seenInItem = new Set();
+                item.slots.forEach(s => {
+                    const v = (s || '').trim();
+                    if (v && v !== '✔️') {
+                        const k = v.toLowerCase();
+                        if (!seenInItem.has(k)) {
+                            seenInItem.add(k);
+                            joinCounts[k] = (joinCounts[k] || 0) + 1;
+                        }
+                    }
+                });
+            }
+        });
+
+        const profileUsers = userProfiles ? Object.keys(userProfiles).filter(k => userProfiles[k] && userProfiles[k].avatar) : [];
+        const specialUsers = ['官', 'y', 'f'];
+        const allUsers = getRosterPlayerNames();
 
         if (allUsers.length === 0) {
             container.innerHTML = '<span style="font-size:12px; color:var(--text-muted);">尚無玩家設定頭像</span>';
@@ -289,22 +337,33 @@
             const hasFirebaseProfile = profileUsers.includes(safeKey);
             const canDelete = window._rosterDeleteMode && hasFirebaseProfile && !specialUsers.includes(name);
             const isDeleteMode = window._rosterDeleteMode;
-            const count = playerCounts[name.toLowerCase()] || 0;
+            const lowerName = name.toLowerCase();
+            const claimCount = claimCounts[lowerName] || 0;
+            const joinCount = joinCounts[lowerName] || 0;
 
-            const deleteOverlay = canDelete
+            const topBadge = canDelete
                 ? `<div onclick="event.stopPropagation(); deleteUserProfile('${safeKey}', '${escapeHtml(name).replace(/'/g, "\\'")}' )" style="position:absolute; top:-4px; right:-4px; width:16px; height:16px; background:#ef4444; color:white; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:bold; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,0.3); z-index:10;" title="刪除雲端頭像">✕</div>`
-                : (count > 0 && !isDeleteMode
-                    ? `<div style="position:absolute; top:-4px; right:-4px; min-width:17px; height:17px; padding:0 4px; background:${isSelected ? '#059669' : '#10b981'}; color:white; border-radius:999px; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:900; border:1.5px solid #ffffff; box-shadow:0 1px 3px rgba(0,0,0,0.2); z-index:9; box-sizing:border-box;">${count}</div>`
+                : (claimCount > 0 && !isDeleteMode
+                    ? `<div style="position:absolute; top:-4px; right:-4px; min-width:17px; height:17px; padding:0 4px; background:${isSelected ? '#059669' : '#10b981'}; color:white; border-radius:999px; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:900; border:1.5px solid #ffffff; box-shadow:0 1px 3px rgba(0,0,0,0.2); z-index:9; box-sizing:border-box;" title="認領 ${claimCount} 顆">${claimCount}</div>`
                     : '');
-            const shakeClass = isDeleteMode ? 'shake-avatar' : '';
+            const bottomBadge = (joinCount > 0 && !isDeleteMode)
+                ? `<div style="position:absolute; bottom:-4px; right:-4px; min-width:17px; height:17px; padding:0 4px; background:${isSelected ? '#0369a1' : '#0284c7'}; color:white; border-radius:999px; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:900; border:1.5px solid #ffffff; box-shadow:0 1px 3px rgba(0,0,0,0.2); z-index:9; box-sizing:border-box;" title="參戰 ${joinCount} 顆">${joinCount}</div>`
+                : '';
+            const shakeClass = isDeleteMode ? 'shake-avatar' : 'roster-avatar-item';
             let opacityStyle = '';
             if (isDeleteMode && !canDelete) opacityStyle = 'opacity:0.5;';
             else if (!isDeleteMode && selectedMushPlayer && !isSelected) opacityStyle = 'opacity:0.52;';
 
             const safeClickName = escapeHtml(name).replace(/'/g, "\\'");
-            return `<div onclick="toggleMushPlayerFilter('${safeClickName}')" style="display:flex; flex-direction:column; align-items:center; gap:3px; cursor:${isDeleteMode ? 'default' : 'pointer'}; position:relative; transition:all 0.15s; ${isSelected ? 'transform:translateY(-2px);' : ''} ${opacityStyle}" title="${escapeHtml(name)}（目前認領 ${count} 顆，點擊${isSelected ? '取消篩選' : '篩選'}）" class="${shakeClass}">
-                ${deleteOverlay}
-                <div style="width:40px; height:40px; border-radius:50%; ${avatarStyle} ${border} display:flex; align-items:center; justify-content:center; font-size:${theme.fs||'13px'}; font-weight:${theme.fw||'700'}; font-family:${theme.ff||'inherit'}; flex-shrink:0;">${initials}</div>
+            const dragAttrs = isDeleteMode
+                ? 'draggable="false"'
+                : `draggable="true" ondragstart="handleRosterDragStart(event, '${safeClickName}')" ondragend="handleRosterDragEnd(event)"`;
+            return `<div ${dragAttrs} onclick="toggleMushPlayerFilter('${safeClickName}')" style="display:flex; flex-direction:column; align-items:center; gap:3px; cursor:${isDeleteMode ? 'default' : 'grab'}; position:relative; transition:all 0.15s; ${isSelected ? 'transform:translateY(-2px);' : ''} ${opacityStyle}" title="${escapeHtml(name)}（認領 ${claimCount} 顆 / 參戰 ${joinCount} 顆，點擊${isSelected ? '取消篩選' : '篩選'}，或拖曳至巨菇空位）" class="${shakeClass}">
+                <div style="position:relative; width:40px; height:40px; flex-shrink:0;">
+                    ${topBadge}
+                    ${bottomBadge}
+                    <div style="width:40px; height:40px; border-radius:50%; ${avatarStyle} ${border} display:flex; align-items:center; justify-content:center; font-size:${theme.fs||'13px'}; font-weight:${theme.fw||'700'}; font-family:${theme.ff||'inherit'}; box-sizing:border-box;">${initials}</div>
+                </div>
                 <div style="font-size:10px; font-weight:${isSelected ? '800' : '600'}; color:${isSelected ? '#059669' : 'var(--text-muted)'}; max-width:48px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center;">${escapeHtml(name)}</div>
             </div>`;
         }).join('');
@@ -2709,6 +2768,24 @@
 
     // 舊版 mushrooms 轉移腳本已移除，避免刪除到空的時候又從舊資料庫自動恢復
 
+    let _didMigrateClaimerSlot0 = false;
+    function migrateClaimerSlot0Once(list) {
+        if (_didMigrateClaimerSlot0 || !Array.isArray(list) || list.length === 0) return;
+        _didMigrateClaimerSlot0 = true;
+        list.forEach((item) => {
+            const claimer = (item.user || '').trim();
+            if (!claimer) return;
+            const slots = Array.isArray(item.slots) ? [...item.slots] : ['', '', '', '', ''];
+            while (slots.length < 5) slots.push('');
+            if (slots[0] !== '✔️') return;
+            const lower = claimer.toLowerCase();
+            const existsInOther = slots.slice(1, 5).some(s => (s || '').trim().toLowerCase() === lower);
+            if (existsInOther) return;
+            slots[0] = claimer;
+            dbRef('mushrooms_v2/' + item.id + '/slots').set(slots.slice(0, 5));
+        });
+    }
+
     dbRef('mushrooms_v2').on('value', (snapshot) => {
         const cloudData = snapshot.val();
         dataList = [];
@@ -2736,6 +2813,7 @@
                 }
             });
         }
+        migrateClaimerSlot0Once(dataList);
         updateView();
     });
 
@@ -4812,7 +4890,7 @@
                 }
                 
                 let initSlots = ['', '', '', '', ''];
-                if (processedUser !== "") { initSlots[0] = '✔️'; }
+                if (processedUser !== "") { initSlots[0] = processedUser; }
 
                 let nextSn = 1;
                 if (dataList.length > 0) nextSn = Math.max(...dataList.map(i => i.sn || 0)) + 1;
@@ -5123,7 +5201,11 @@
         const item = dataList.find(i => i.id === currentClaimingId);
         if (item) {
             let currentSlots = item.slots ? [...item.slots] : ['', '', '', '', ''];
-            if (!currentSlots.some(s => s !== '')) { currentSlots[0] = '✔️'; updates.slots = currentSlots; }
+            while (currentSlots.length < 5) currentSlots.push('');
+            const lowerUser = usernameInput.toLowerCase();
+            currentSlots = currentSlots.slice(0, 5).map(s => ((s || '').trim().toLowerCase() === lowerUser ? '' : s));
+            currentSlots[0] = usernameInput;
+            updates.slots = currentSlots;
         }
         dbRef('mushrooms_v2/' + currentClaimingId).update(updates);
         closeModal('claim-modal');
@@ -5373,8 +5455,28 @@
             const item = dataList.find(i => i.id === currentEditingTimeId);
             if (item) {
                 let currentSlots = item.slots ? [...item.slots] : ['', '', '', '', ''];
-                if (newUser !== "" && item.user === "" && !currentSlots.some(s => s !== '')) {
-                    currentSlots[0] = '✔️'; updates.slots = currentSlots;
+                while (currentSlots.length < 5) currentSlots.push('');
+                currentSlots = currentSlots.slice(0, 5);
+                const oldUser = (item.user || '').trim();
+                const trimmedNew = (newUser || '').trim();
+                if (trimmedNew !== "" && oldUser === "") {
+                    const lowerNew = trimmedNew.toLowerCase();
+                    currentSlots = currentSlots.map(s => ((s || '').trim().toLowerCase() === lowerNew ? '' : s));
+                    currentSlots[0] = trimmedNew;
+                    updates.slots = currentSlots;
+                } else if (trimmedNew !== "" && oldUser !== "" && trimmedNew.toLowerCase() !== oldUser.toLowerCase()) {
+                    const slot0 = (currentSlots[0] || '').trim();
+                    if (slot0 === '' || slot0 === '✔️' || slot0.toLowerCase() === oldUser.toLowerCase()) {
+                        const lowerNew = trimmedNew.toLowerCase();
+                        currentSlots = currentSlots.map(s => ((s || '').trim().toLowerCase() === lowerNew ? '' : s));
+                        currentSlots[0] = trimmedNew;
+                        updates.slots = currentSlots;
+                    }
+                } else if (trimmedNew === "" && oldUser !== "") {
+                    if ((currentSlots[0] || '').trim().toLowerCase() === oldUser.toLowerCase()) {
+                        currentSlots[0] = '';
+                        updates.slots = currentSlots;
+                    }
                 }
             }
             dbRef('mushrooms_v2/' + currentEditingTimeId).update(updates);
@@ -5587,28 +5689,148 @@
     function fillAllSlots(id) {
         const item = dataList.find(i => i.id === id);
         if (!item) return;
-        dbRef('mushrooms_v2/' + id + '/slots').set(['✔️', '✔️', '✔️', '✔️', '✔️']);
+        let currentSlots = item.slots ? [...item.slots] : ['', '', '', '', ''];
+        while (currentSlots.length < 5) currentSlots.push('');
+        const nextSlots = currentSlots.slice(0, 5).map(s => (s && s !== '' ? s : '✔️'));
+        dbRef('mushrooms_v2/' + id + '/slots').set(nextSlots);
     }
 
-    function toggleSlot(id, index) {
+    function setSlotUser(id, index, name) {
+        if (index < 0 || index >= 5) return;
         const item = dataList.find(i => i.id === id);
         if (!item) return;
         let currentSlots = item.slots ? [...item.slots] : ['', '', '', '', ''];
-        const isChecked = Boolean(currentSlots[index]);
-        const hasCheckedAfter = currentSlots.slice(index + 1).some(Boolean);
+        while (currentSlots.length < 5) currentSlots.push('');
+        currentSlots = currentSlots.slice(0, 5);
 
-        if (!isChecked || hasCheckedAfter) {
-            // 點擊第 N 個圈圈時，前面 1 ~ N 自動全部打勾，N 之後清空
-            for (let i = 0; i < 5; i++) {
-                currentSlots[i] = i <= index ? '✔️' : '';
-            }
+        const cleanName = (name || '').trim();
+        if (cleanName === '') {
+            currentSlots[index] = '';
+        } else if (cleanName === '✔️') {
+            currentSlots[index] = '✔️';
         } else {
-            // 若點擊的是最後一個已打勾的圈圈，則取消該格勾選（保留前面已勾選）
+            const lower = cleanName.toLowerCase();
             for (let i = 0; i < 5; i++) {
-                currentSlots[i] = i < index ? '✔️' : '';
+                if (i !== index && (currentSlots[i] || '').trim().toLowerCase() === lower) {
+                    currentSlots[i] = '';
+                }
             }
+            currentSlots[index] = cleanName;
         }
         dbRef('mushrooms_v2/' + id + '/slots').set(currentSlots);
+    }
+
+    function toggleSlot(id, index, evt) {
+        if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+            openSlotPicker(id, index, evt);
+            return;
+        }
+        const item = dataList.find(i => i.id === id);
+        if (!item) return;
+        let currentSlots = item.slots ? [...item.slots] : ['', '', '', '', ''];
+        while (currentSlots.length < 5) currentSlots.push('');
+        currentSlots = currentSlots.slice(0, 5);
+        currentSlots[index] = currentSlots[index] ? '' : '✔️';
+        dbRef('mushrooms_v2/' + id + '/slots').set(currentSlots);
+    }
+
+    let _draggingRosterUser = '';
+    function handleRosterDragStart(e, name) {
+        if (window._rosterDeleteMode) {
+            e.preventDefault();
+            return;
+        }
+        _draggingRosterUser = name || '';
+        if (e.dataTransfer) {
+            e.dataTransfer.setData('text/plain', _draggingRosterUser);
+            e.dataTransfer.effectAllowed = 'copyMove';
+        }
+        if (e.currentTarget) e.currentTarget.classList.add('roster-dragging');
+    }
+
+    function handleRosterDragEnd(e) {
+        _draggingRosterUser = '';
+        if (e && e.currentTarget) e.currentTarget.classList.remove('roster-dragging');
+        document.querySelectorAll('.slot-btn.drag-over').forEach(el => el.classList.remove('drag-over'));
+    }
+
+    function handleSlotDragOver(e) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        if (e.currentTarget) e.currentTarget.classList.add('drag-over');
+    }
+
+    function handleSlotDragLeave(e) {
+        if (e.currentTarget) e.currentTarget.classList.remove('drag-over');
+    }
+
+    function handleSlotDrop(e, id, index) {
+        e.preventDefault();
+        if (e.currentTarget) e.currentTarget.classList.remove('drag-over');
+        const draggedName = ((e.dataTransfer && e.dataTransfer.getData('text/plain')) || _draggingRosterUser || '').trim();
+        _draggingRosterUser = '';
+        if (!draggedName) return;
+        setSlotUser(id, index, draggedName);
+    }
+
+    function closeSlotPicker() {
+        const el = document.getElementById('slot-picker-overlay');
+        if (el) el.remove();
+    }
+
+    function openSlotPicker(id, index) {
+        closeSlotPicker();
+        const item = dataList.find(i => i.id === id);
+        if (!item) return;
+        const currentSlots = item.slots ? [...item.slots] : ['', '', '', '', ''];
+        while (currentSlots.length < 5) currentSlots.push('');
+        const curVal = (currentSlots[index] || '').trim();
+        const otherPlayersLower = new Set(
+            currentSlots
+                .map((s, idx) => (idx !== index && s && s !== '✔️' ? s.trim().toLowerCase() : ''))
+                .filter(Boolean)
+        );
+        const allUsers = getRosterPlayerNames();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'slot-picker-overlay';
+        overlay.className = 'slot-picker-overlay';
+        overlay.onclick = (e) => { if (e.target === overlay) closeSlotPicker(); };
+
+        const playersHtml = allUsers.map(name => {
+            const theme = getUserColorTheme(name);
+            const avatarStyle = theme.bgImg
+                ? `background-image:${theme.bgImg}; background-size:${theme.bgSize||'cover'}; background-position:${theme.bgPos||'center'}; background-color:transparent;`
+                : `background:${theme.bg}; color:${theme.color};`;
+            const borderColor = (theme.border && theme.border !== 'transparent') ? theme.border : '#cbd5e1';
+            const initials = theme.bgImg ? '' : escapeHtml(name.slice(0, 2));
+            const lower = name.toLowerCase();
+            const isTakenElsewhere = otherPlayersLower.has(lower);
+            const isCurrent = curVal !== '' && curVal !== '✔️' && curVal.toLowerCase() === lower;
+            const safeNameAttr = escapeHtml(name).replace(/'/g, "\\'");
+            const disabledAttr = isTakenElsewhere ? 'disabled' : '';
+            const stateClass = isCurrent ? 'is-current' : (isTakenElsewhere ? 'is-taken' : '');
+            const subLabel = isCurrent ? '目前' : (isTakenElsewhere ? '已參戰' : escapeHtml(name));
+            return `<button type="button" class="slot-picker-user ${stateClass}" ${disabledAttr} onclick="setSlotUser('${id}', ${index}, '${safeNameAttr}'); closeSlotPicker();">
+                <span class="slot-picker-avatar" style="${avatarStyle} border:2px solid ${borderColor};">${initials}</span>
+                <span class="slot-picker-name">${subLabel}</span>
+            </button>`;
+        }).join('');
+
+        overlay.innerHTML = `
+            <div class="slot-picker-sheet" onclick="event.stopPropagation()">
+                <div class="slot-picker-header">
+                    <span>選擇第 ${index + 1} 格參戰者</span>
+                    <button type="button" class="slot-picker-close" onclick="closeSlotPicker()">✕</button>
+                </div>
+                <div class="slot-picker-actions">
+                    <button type="button" class="slot-picker-action anon ${curVal === '✔️' ? 'is-current' : ''}" onclick="setSlotUser('${id}', ${index}, '✔️'); closeSlotPicker();">✓ 無記名佔位</button>
+                    ${curVal ? `<button type="button" class="slot-picker-action clear" onclick="setSlotUser('${id}', ${index}, ''); closeSlotPicker();">🗑️ 清空此格</button>` : ''}
+                </div>
+                <div class="slot-picker-grid">${playersHtml || '<div class="slot-picker-empty">尚無玩家頭像</div>'}</div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
     }
 
     function getShortRemainingText(targetTime, now) {
@@ -9947,17 +10169,28 @@ const distKey = `${cityName}__${distName}`;
                 ? `<span class="mush-slot-status" style="color:#dc2626; font-weight:800;">🈵 已額滿 (5/5)</span>`
                 : `<span class="mush-slot-status" style="color:#059669; font-weight:800;">🟢 參戰 ${filledCount}/5 <span style="color:#0284c7; font-weight:800;">(空${emptyCount}位)</span></span>`;
             slotsHtml = `<div class="slots-wrapper" style="background:transparent; border:none; padding:2px 0 0 0; margin-top:2px;">`;
-            slotsHtml += `<div class="mush-slot-header" title="點擊第 N 格可自動勾選前 N 格" style="display:flex; justify-content:space-between; align-items:center; font-size:11px; margin-bottom:4px; padding:0 2px;">${slotStatusText}</div>`;
+            slotsHtml += `<div class="mush-slot-header" title="拖曳上方玩家頭像放入格子，或點擊空格無記名佔位 / 點擊有人格清空" style="display:flex; justify-content:space-between; align-items:center; font-size:11px; margin-bottom:4px; padding:0 2px;">${slotStatusText}</div>`;
             slotsHtml += `<div class="mush-slots-row" style="display:flex; justify-content:space-between; align-items:center; gap:6px;">`;
             for (let i = 0; i < 5; i++) {
-                if (currentSlots[i]) {
-                    slotsHtml += `<button class="slot-btn" title="點擊設為 ${i + 1} 人參戰（再點最後一格可取消）" style="flex:1; max-width:34px; aspect-ratio:1/1; height:auto; padding:0; border-radius:50%; background:#10b981; border:none; color:white; font-size:14px; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 3px rgba(0,0,0,0.1);" onclick="toggleSlot('${item.id}', ${i})">✓</button>`;
+                const slotVal = (currentSlots[i] || '').trim();
+                const dropAttrs = `ondragover="handleSlotDragOver(event)" ondragleave="handleSlotDragLeave(event)" ondrop="handleSlotDrop(event, '${item.id}', ${i})" onclick="toggleSlot('${item.id}', ${i}, event)"`;
+                if (slotVal === '✔️') {
+                    slotsHtml += `<button class="slot-btn" title="無記名參戰（點擊清空，或拖曳頭像替換）" style="flex:1; max-width:34px; aspect-ratio:1/1; height:auto; padding:0; border-radius:50%; background:#10b981; border:none; color:white; font-size:14px; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 3px rgba(0,0,0,0.1);" ${dropAttrs}>✓</button>`;
+                } else if (slotVal) {
+                    const sTheme = getUserColorTheme(slotVal);
+                    const sAvatarStyle = sTheme.bgImg
+                        ? `background-image:${sTheme.bgImg}; background-size:${sTheme.bgSize || 'cover'}; background-position:${sTheme.bgPos || 'center'}; background-color:transparent;`
+                        : `background:${sTheme.bg}; color:${sTheme.color};`;
+                    const sBorder = (sTheme.border && sTheme.border !== 'transparent') ? `2px solid ${sTheme.border}` : '2px solid #10b981';
+                    const sInitials = sTheme.bgImg ? '' : escapeHtml(slotVal.slice(0, 2));
+                    const isHighlightedSlot = Boolean(selectedMushPlayer && slotVal.toLowerCase() === selectedMushPlayer.toLowerCase());
+                    slotsHtml += `<button class="slot-btn slot-avatar${isHighlightedSlot ? ' slot-avatar-highlight' : ''}" title="${escapeHtml(slotVal)}（點擊清空，或拖曳其他頭像替換）" style="flex:1; max-width:34px; aspect-ratio:1/1; height:auto; padding:0; border-radius:50%; ${sAvatarStyle} border:${sBorder}; font-size:11px; font-weight:${sTheme.fw || '800'}; font-family:${sTheme.ff || 'inherit'}; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 3px rgba(0,0,0,0.12); box-sizing:border-box;" ${dropAttrs}>${sInitials}</button>`;
                 } else {
-                    slotsHtml += `<button class="slot-btn" title="點擊自動勾選前 ${i + 1} 格" style="flex:1; max-width:34px; aspect-ratio:1/1; height:auto; padding:0; border-radius:50%; background:#f1f5f9; border:1px solid #cbd5e1; color:#94a3b8; font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center; box-sizing:border-box;" onclick="toggleSlot('${item.id}', ${i})">+</button>`;
+                    slotsHtml += `<button class="slot-btn" title="點擊無記名佔位，或拖曳上方玩家頭像放入" style="flex:1; max-width:34px; aspect-ratio:1/1; height:auto; padding:0; border-radius:50%; background:#f1f5f9; border:1px solid #cbd5e1; color:#94a3b8; font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center; box-sizing:border-box;" ${dropAttrs}>+</button>`;
                 }
             }
             if (!isFull) {
-                slotsHtml += `<button class="mush-fill-btn" onclick="fillAllSlots('${item.id}')" style="flex:1; max-width:34px; aspect-ratio:1/1; height:auto; padding:0; border-radius:50%; background:#ef4444; border:none; color:white; font-size:14px; font-weight:bold; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 3px rgba(0,0,0,0.1);" title="填滿空位">滿</button>`;
+                slotsHtml += `<button class="mush-fill-btn" onclick="fillAllSlots('${item.id}')" style="flex:1; max-width:34px; aspect-ratio:1/1; height:auto; padding:0; border-radius:50%; background:#ef4444; border:none; color:white; font-size:14px; font-weight:bold; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 3px rgba(0,0,0,0.1);" title="以無記名填滿剩餘空位">滿</button>`;
             } else {
                 slotsHtml += `<div class="mush-fill-spacer" style="flex:1; max-width:34px; visibility:hidden;"></div>`;
             }
@@ -10189,7 +10422,7 @@ const distKey = `${cityName}__${distName}`;
 
         const mushMatchesKeywordOnly = (item) => {
             if (selectedMushPlayer) {
-                if ((item.user || '').trim().toLowerCase() !== selectedMushPlayer.toLowerCase()) return false;
+                if (!mushHasPlayer(item, selectedMushPlayer, selectedMushPlayerMode)) return false;
             }
             if (!mushSearchVal) return true;
             if (mushSearchCoords) {
@@ -10198,7 +10431,8 @@ const distKey = `${cityName}__${distName}`;
                 const dist = getDistanceFromLatLonInKm(mushSearchCoords.lat, mushSearchCoords.lng, parseFloat(ic[1]), parseFloat(ic[2]));
                 return dist < 0.1; // 100m 內
             }
-            const haystack = [item.name, item.coords, item.country, item.city, item.user, item.tag, item.kind]
+            const slotNames = Array.isArray(item.slots) ? item.slots.filter(s => s && s !== '✔️') : [];
+            const haystack = [item.name, item.coords, item.country, item.city, item.user, item.tag, item.kind, ...slotNames]
                 .map(v => (v || '').toLowerCase()).join(' ');
             return mushSearchKw.every(kw => haystack.includes(kw));
         };
@@ -10242,8 +10476,17 @@ const distKey = `${cityName}__${distName}`;
             const pillStyle = (active, activeBg, activeColor, activeBorder) =>
                 `padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:800; cursor:pointer; transition:all 0.15s; white-space:nowrap; border:1.5px solid ${active ? activeBorder : '#e2e8f0'}; background:${active ? activeBg : '#f8fafc'}; color:${active ? activeColor : '#475569'};`;
 
+            const playerModeBtn = (mode, label) => {
+                const isAct = selectedMushPlayerMode === mode;
+                return `<button type="button" onclick="setMushPlayerFilterMode('${mode}')" style="padding:3px 8px; border-radius:999px; font-size:11px; font-weight:800; cursor:pointer; border:1.5px solid ${isAct ? '#0284c7' : '#cbd5e1'}; background:${isAct ? '#e0f2fe' : '#ffffff'}; color:${isAct ? '#0369a1' : '#64748b'}; white-space:nowrap;">${label}</button>`;
+            };
             const playerFilterBadge = selectedMushPlayer
-                ? `<button type="button" onclick="toggleMushPlayerFilter('${escapeHtml(selectedMushPlayer).replace(/'/g, "\\'")}')" style="padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:800; cursor:pointer; background:#ecfdf5; color:#047857; border:1.5px solid #10b981; display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">👤 ${escapeHtml(selectedMushPlayer)} ✕</button>`
+                ? `<span style="display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap;">
+                    <button type="button" onclick="toggleMushPlayerFilter('${escapeHtml(selectedMushPlayer).replace(/'/g, "\\'")}')" style="padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:800; cursor:pointer; background:#ecfdf5; color:#047857; border:1.5px solid #10b981; display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">👤 ${escapeHtml(selectedMushPlayer)} ✕</button>
+                    ${playerModeBtn('all', '全部')}
+                    ${playerModeBtn('claimed', '認領')}
+                    ${playerModeBtn('joined', '參戰')}
+                </span>`
                 : '';
 
             qfBar.innerHTML = `
@@ -14253,6 +14496,14 @@ window.setTodayDate = setTodayDate;
 window.toggleCardTimeSetter = toggleCardTimeSetter;
 window.togglePostcardTimeEdit = togglePostcardTimeEdit;
 window.toggleSlot = toggleSlot;
+window.setSlotUser = setSlotUser;
+window.handleRosterDragStart = handleRosterDragStart;
+window.handleRosterDragEnd = handleRosterDragEnd;
+window.handleSlotDragOver = handleSlotDragOver;
+window.handleSlotDragLeave = handleSlotDragLeave;
+window.handleSlotDrop = handleSlotDrop;
+window.openSlotPicker = openSlotPicker;
+window.closeSlotPicker = closeSlotPicker;
 window.triggerOCR = triggerOCR;
 window.toggleMapLayer = toggleMapLayer;
 window.updateMapMarkers = updateMapMarkers;
