@@ -6103,6 +6103,51 @@
         updateView();
     };
 
+    function parseLocalDateBoundary(dateStr, isEnd) {
+        if (!dateStr) return null;
+        const parts = String(dateStr).split('-').map(Number);
+        if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return null;
+        const [y, m, d] = parts;
+        return isEnd
+            ? new Date(y, m - 1, d, 23, 59, 59, 999).getTime()
+            : new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+    }
+
+    function syncPcCustomTimeRowsUI() {
+        const rEl = document.getElementById('postcard-recent-filter');
+        const daysRow = document.getElementById('postcard-custom-days-row');
+        const dateRow = document.getElementById('postcard-custom-date-row');
+        if (!rEl) return;
+        const val = rEl.value;
+        if (daysRow) daysRow.style.display = (val === 'custom_days') ? 'flex' : 'none';
+        if (dateRow) dateRow.style.display = (val === 'custom_range') ? 'flex' : 'none';
+    }
+
+    window.onPostcardRecentFilterChange = function() {
+        syncPcCustomTimeRowsUI();
+        const rEl = document.getElementById('postcard-recent-filter');
+        if (rEl && rEl.value === 'custom_days') {
+            const daysInput = document.getElementById('postcard-custom-days');
+            if (daysInput && !daysInput.value) daysInput.focus();
+        }
+        updateView();
+    };
+
+    window.clearPostcardCustomTime = function() {
+        const rEl = document.getElementById('postcard-recent-filter');
+        const val = rEl ? rEl.value : '';
+        if (val === 'custom_days') {
+            const daysInput = document.getElementById('postcard-custom-days');
+            if (daysInput) daysInput.value = '';
+        } else if (val === 'custom_range') {
+            const startInput = document.getElementById('postcard-date-start');
+            const endInput = document.getElementById('postcard-date-end');
+            if (startInput) startInput.value = '';
+            if (endInput) endInput.value = '';
+        }
+        updateView();
+    };
+
     window.setPcStatQuickFilter = function(mode) {
         const fEl = document.getElementById('postcard-filter');
         const rEl = document.getElementById('postcard-recent-filter');
@@ -6110,6 +6155,13 @@
         if (mode === 'all') {
             fEl.value = 'all';
             rEl.value = 'all';
+            const daysInput = document.getElementById('postcard-custom-days');
+            const startInput = document.getElementById('postcard-date-start');
+            const endInput = document.getElementById('postcard-date-end');
+            if (daysInput) daysInput.value = '';
+            if (startInput) startInput.value = '';
+            if (endInput) endInput.value = '';
+            syncPcCustomTimeRowsUI();
         } else if (mode === 'collected') {
             fEl.value = (fEl.value === 'collected') ? 'all' : 'collected';
         } else if (mode === 'uncollected') {
@@ -6118,6 +6170,7 @@
             fEl.value = (fEl.value === 'fav') ? 'all' : 'fav';
         } else if (mode === 'recent3') {
             rEl.value = (rEl.value === '3') ? '1' : (rEl.value === '1' ? 'all' : '3');
+            syncPcCustomTimeRowsUI();
         }
         updateView();
     };
@@ -10647,6 +10700,39 @@ const distKey = `${cityName}__${distName}`;
         const filterState = filterInput ? filterInput.value : 'all';
         const recentInput = document.getElementById(prefix + '-recent-filter');
         const recentFilter = recentInput ? recentInput.value : 'all';
+        let customDaysMs = null;
+        let customStartMs = null;
+        let customEndMs = null;
+        let hasActiveTimeFilter = false;
+        if (recentFilter === 'custom_days') {
+            const daysInput = document.getElementById('postcard-custom-days');
+            const parsedDays = daysInput ? parseInt(daysInput.value, 10) : NaN;
+            if (Number.isFinite(parsedDays) && parsedDays > 0) {
+                customDaysMs = parsedDays * 86400000;
+                hasActiveTimeFilter = true;
+            }
+        } else if (recentFilter === 'custom_range') {
+            const startInput = document.getElementById('postcard-date-start');
+            const endInput = document.getElementById('postcard-date-end');
+            let sVal = startInput ? startInput.value : '';
+            let eVal = endInput ? endInput.value : '';
+            if (sVal && eVal && sVal > eVal) {
+                const tmp = sVal;
+                sVal = eVal;
+                eVal = tmp;
+            }
+            customStartMs = parseLocalDateBoundary(sVal, false);
+            customEndMs = parseLocalDateBoundary(eVal, true);
+            if (customStartMs !== null || customEndMs !== null) {
+                hasActiveTimeFilter = true;
+            }
+        } else if (recentFilter !== 'all') {
+            const presetDays = parseInt(recentFilter, 10);
+            if (Number.isFinite(presetDays) && presetDays > 0) {
+                customDaysMs = presetDays * 86400000;
+                hasActiveTimeFilter = true;
+            }
+        }
         const searchLogicInput = document.getElementById('search-logic');
         const searchLogic = searchLogicInput ? searchLogicInput.value : 'and';
 
@@ -10740,10 +10826,14 @@ const distKey = `${cityName}__${distName}`;
             if (filterState === 'uncollected' && isCol) return false;
             if (filterState === 'fav' && !cloudPcFav.includes(item.id)) return false;
             
-            if (recentFilter !== 'all') {
-                const days = parseInt(recentFilter, 10);
+            if (hasActiveTimeFilter) {
                 const itemTime = getCreatedAt(item.id);
-                if (now - itemTime > days * 86400000) return false;
+                if (customDaysMs !== null) {
+                    if (now - itemTime > customDaysMs) return false;
+                } else {
+                    if (customStartMs !== null && itemTime < customStartMs) return false;
+                    if (customEndMs !== null && itemTime > customEndMs) return false;
+                }
             }
             
             if (searchCoords) {
@@ -10812,6 +10902,7 @@ const distKey = `${cityName}__${distName}`;
 
             currentFilteredPostcards = filteredPc;
             syncPcLayoutAndDrawerUI();
+            syncPcCustomTimeRowsUI();
 
             // 更新工具列上的「📋 座標」按鈕筆數
             const topCopyBtn = document.getElementById('pc-batch-copy-top-btn');
@@ -10833,7 +10924,7 @@ const distKey = `${cityName}__${distName}`;
                 const collectedPct = cntAll > 0 ? Math.round((cntCollected / cntAll) * 100) : 0;
                 const cntFav = pcOnly.filter(i => pcFavSet.has(i.id)).length;
 
-                const isAllActive = (filterState === 'all' && recentFilter === 'all');
+                const isAllActive = (filterState === 'all' && !hasActiveTimeFilter);
                 const isColActive = (filterState === 'collected' || filterState === 'uncollected');
                 const isFavActive = (filterState === 'fav');
                 const isRecActive = (recentFilter === '1' || recentFilter === '3');
