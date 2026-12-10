@@ -65,6 +65,7 @@ async function getAddressFromCoords(lat, lon) {
 }
 
 async function startAutoFillEmptyRegions() {
+    if (!requireApproved('自動補齊')) return;
     if (typeof landmarkList === 'undefined' || typeof dbRef === 'undefined') {
         alert("資料尚未載入完成，請稍候再試。");
         return;

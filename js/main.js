@@ -370,12 +370,14 @@
     }
 
     window.deleteUserProfile = function(safeKey, name) {
+        if (!requireApproved('更改個人資料')) return;
         if (confirm(`確定要刪除「${name}」的自訂頭像資料嗎？\n這將會清除雲端上與此名稱綁定的頭像。`)) {
             dbRef('user_profiles/' + safeKey).remove();
         }
     };
 
     function handleProfileAvatarUpload(e) {
+        if (!requireApproved('更改個人資料')) return;
         const file = e.target.files[0];
         if (!file) return;
         const reader = new FileReader();
@@ -414,6 +416,7 @@
     }
 
     function saveProfileName() {
+        if (!requireApproved('更改個人資料')) return;
         const name = document.getElementById('profile-name-input').value.trim();
         localStorage.setItem('pikmin_custom_name', name);
         const dataUrl = localStorage.getItem('pikmin_custom_avatar');
@@ -426,6 +429,7 @@
     }
 
     function clearProfileAvatar(e) {
+        if (!requireApproved('更改個人資料')) return;
         e.stopPropagation();
         if(confirm("確定要移除專屬頭像嗎？")) {
             localStorage.removeItem('pikmin_custom_avatar');
@@ -561,6 +565,379 @@
         return proxyRef;
     }
 
+// =====================================================================
+// 登入與審核（Firebase v8）— 要貼進 js/main.js 的程式碼片段
+// ---------------------------------------------------------------------
+// 用途：Google 登入＋Email 登入／註冊，開放註冊但「審核通過後才能編輯」。
+// 貼法：把整段貼進 js/main.js，放在 dbRef() 定義結束之後、
+//       `let dataList = [];` 之前。不要另外存檔、不要改動其他程式。
+// 寫法：Firebase v8 命名空間（firebase.auth()），與本專案現有風格一致，
+//       全部用傳統 function，UI 文字用中文。
+// 注意：這裡沒有任何金鑰或密碼，沿用 main.js 原有的 firebaseConfig。
+//       本檔案用到的 escapeHtml() 是 main.js 原本就有的函式。
+// =====================================================================
+
+// [必改] 把 'OWNER_UID_HERE' 換成你的 Firebase Auth UID。
+// 取得方式：先用任一方式登入一次 → Firebase Console → Authentication
+// → Users → 找到你的帳號 → 複製 UID。
+// 用途：只有這個 UID 看得到審核清單、可以按「通過／拒絕」。
+// database.rules.json 裡的 'OWNER_UID_HERE' 也要換成同一個 UID
+//（檔案內出現幾次就要換幾次，建議用「全部取代」）。
+var OWNER_UID = 'OWNER_UID_HERE';
+
+// ---- 登入狀態（全域，供其他函式讀取）----
+var currentAuthUser = null; // firebase.User 或 null
+var isApproved = false;     // 是否已通過審核（可編輯）
+var isAuthReady = false;    // onAuthStateChanged 是否已跑過第一次
+var _pendingRequestSent = false; // 本次連線是否已送出審核申請
+
+var auth = firebase.auth();
+var googleProvider = new firebase.auth.GoogleAuthProvider();
+
+// ---- 工具：把 Firebase 錯誤碼翻成中文 ----
+function authErrorMessage(error) {
+    if (!error) return '未知錯誤';
+    switch (error.code) {
+        case 'auth/email-already-in-use': return '這個 Email 已經註冊過了，請直接用 Email 登入，或按「忘記密碼」重設。';
+        case 'auth/invalid-email': return 'Email 格式不正確。';
+        case 'auth/weak-password': return '密碼太弱，至少需要 6 個字元。';
+        case 'auth/user-not-found': return '找不到這個帳號，請先註冊，或確認 Email 是否正確。';
+        case 'auth/wrong-password': return '密碼錯誤，請再試一次。';
+        case 'auth/too-many-requests': return '嘗試次數太多，請稍後再試。';
+        case 'auth/operation-not-allowed': return '這個登入方式尚未開啟，請管理員先到 Firebase Console 啟用 Google／Email 登入。';
+        case 'auth/popup-blocked': return '登入彈窗被瀏覽器擋住了，請允許彈出視窗後再試一次。';
+        case 'auth/network-request-failed': return '網路連線失敗，請檢查網路後再試。';
+        default: return error.message || '未知錯誤';
+    }
+}
+
+// ---- 工具：從 user.providerData 判斷登入方式 ----
+function getProviderLabel(user) {
+    try {
+        var pid = user.providerData && user.providerData[0] ? user.providerData[0].providerId : '';
+        if (pid === 'google.com') return 'Google';
+        if (pid === 'password') return 'Email';
+        return pid || '';
+    } catch (e) {
+        return '';
+    }
+}
+
+// ---- 工具：讀取登入卡片上的 Email／密碼欄位 ----
+function _readAuthForm() {
+    var emailEl = document.getElementById('auth-email');
+    var pwEl = document.getElementById('auth-password');
+    var email = emailEl ? emailEl.value.trim() : '';
+    var password = pwEl ? pwEl.value : '';
+    if (!email || email.indexOf('@') === -1) {
+        alert('請輸入正確的 Email。');
+        return null;
+    }
+    if (!password || password.length < 6) {
+        alert('密碼至少需要 6 個字元。');
+        return null;
+    }
+    return { email: email, password: password };
+}
+
+// ---- Google 登入 ----
+function signInWithGoogle() {
+    auth.signInWithPopup(googleProvider).catch(function(error) {
+        // 使用者自己關掉彈窗不算錯誤，不用跳提示
+        if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') return;
+        alert('Google 登入失敗：' + authErrorMessage(error));
+    });
+}
+
+// ---- Email 註冊（開放註冊；註冊成功只代表帳號建立，不代表可以編輯）----
+function signUpWithEmail() {
+    var form = _readAuthForm();
+    if (!form) return;
+    auth.createUserWithEmailAndPassword(form.email, form.password).then(function() {
+        alert('註冊成功！\n\n已自動送出審核申請，請用 LINE 告訴管理員你的 Email，等他按「通過」後，重新整理頁面即可開始編輯。');
+    }).catch(function(error) {
+        alert('註冊失敗：' + authErrorMessage(error));
+    });
+}
+
+// ---- Email 登入 ----
+function signInWithEmail() {
+    var form = _readAuthForm();
+    if (!form) return;
+    auth.signInWithEmailAndPassword(form.email, form.password).catch(function(error) {
+        alert('登入失敗：' + authErrorMessage(error));
+    });
+}
+
+// ---- 忘記密碼（寄重設密碼信到上方輸入的 Email）----
+function resetPassword() {
+    var emailEl = document.getElementById('auth-email');
+    var email = emailEl ? emailEl.value.trim() : '';
+    if (!email || email.indexOf('@') === -1) {
+        alert('請先在上方輸入你的 Email，再按「忘記密碼」。');
+        return;
+    }
+    auth.sendPasswordResetEmail(email).then(function() {
+        alert('已寄出重設密碼信，請到信箱點連結設定新密碼。');
+    }).catch(function(error) {
+        alert('寄信失敗：' + authErrorMessage(error));
+    });
+}
+
+// ---- 登出 ----
+function signOutUser() {
+    auth.signOut().catch(function(error) {
+        console.log('登出失敗:', error);
+    });
+}
+
+// ---- 目前登入者是不是擁有者 ----
+function isOwner() {
+    // OWNER_UID 還沒換成真實 UID 時，一律當作不是擁有者（最安全）。
+    return !!currentAuthUser && OWNER_UID !== 'OWNER_UID_HERE' && currentAuthUser.uid === OWNER_UID;
+}
+
+// ---- 查一次審核狀態（approvedUsers/<uid> 是不是 true）----
+function checkApproval(user) {
+    database.ref('approvedUsers/' + user.uid).once('value').then(function(snap) {
+        isApproved = snap.val() === true;
+        refreshWriteAccess();
+        if (!isApproved) {
+            maybeWritePendingRequest(user);
+        }
+    }).catch(function(err) {
+        // 讀不到審核狀態時一律當作「未通過」，先鎖起來最安全。
+        // 常見原因：規則還沒發佈、網路不穩。不要彈窗擋使用者，只記 log。
+        console.log('確認審核狀態失敗（先視為未通過）:', err);
+        isApproved = false;
+        refreshWriteAccess();
+    });
+}
+
+// ---- 使用者按「重新確認審核狀態」時呼叫（管理員剛通過後用）----
+function refreshApprovalStatus() {
+    if (!currentAuthUser) {
+        alert('你尚未登入。');
+        return;
+    }
+    checkApproval(currentAuthUser); // 完成後會自動更新畫面
+}
+
+// ---- 未通過審核時，幫使用者留一筆審核申請（只留一次）----
+// 寫到 pendingUsers/<uid>，規則只允許本人寫自己的那一筆。
+function maybeWritePendingRequest(user) {
+    if (!user || isApproved || _pendingRequestSent) return;
+    _pendingRequestSent = true;
+    var ref = database.ref('pendingUsers/' + user.uid);
+    ref.once('value').then(function(snap) {
+        if (snap.exists()) return; // 已經申請過，不要覆蓋原本的申請時間
+        return ref.set({
+            email: user.email || '',
+            displayName: user.displayName || '',
+            provider: getProviderLabel(user),
+            createdAt: firebase.database.ServerValue.TIMESTAMP
+        });
+    }).catch(function(err) {
+        console.log('送出審核申請失敗:', err);
+    });
+}
+
+// ---- 寫入入口的唯一檢查點：每個寫入函式第一行先呼叫它 ----
+// 回傳 true 才能繼續寫，false 就擋下並提示原因。
+function requireApproved(actionName) {
+    var what = actionName || '編輯';
+    if (!isAuthReady) {
+        alert('登入狀態確認中，請稍候再試一次。');
+        return false;
+    }
+    if (!currentAuthUser) {
+        alert('請先登入才能' + what + '。\n\n登入方式：到「帳號與同步」的「登入與審核」卡片，用 Google 登入或 Email 登入／註冊。');
+        return false;
+    }
+    if (!isApproved) {
+        alert('你的帳號還在等待管理員審核，通過後才能' + what + '。\n\n請用 LINE 告訴管理員你的 Email（' + (currentAuthUser.email || '') + '），請他到審核清單按「通過」，再按「重新確認審核狀態」。');
+        return false;
+    }
+    return true;
+}
+
+// ---- 背景寫入的檢查點：只有「已登入且已通過審核」才能做背景寫入 ----
+// 未登入／未通過時，瀏覽次數、地圖用量、自動刪除、資料遷移一律跳過，
+// 而且絕對不要丟出未捕捉的錯誤（不要讓 PERMISSION_DENIED 彈窗擋住頁面）。
+function canWriteBackground() {
+    return isAuthReady && !!currentAuthUser && isApproved === true;
+}
+
+// ---- 瀏覽次數：只有通過審核的人才計數（取代原本每次載入就 transaction 的寫法）----
+function recordPageViewIfApproved() {
+    if (!canWriteBackground()) return;
+    database.ref('views').transaction(function(c) {
+        return (c || 0) + 1;
+    }).catch(function(err) {
+        console.log('瀏覽次數寫入失敗（不影響瀏覽）:', err);
+    });
+}
+
+// ---- 地圖用量計數：只有通過審核的人才計數，失敗也不擋地圖載入 ----
+// 用法：把 checkAndLoadMap() 裡原本「先讀用量、再 set(count+1)，失敗就彈窗中止
+// 載入地圖」那一段，改成先正常載入地圖，再呼叫這個函式計數。
+function countMapUsageIfApproved() {
+    if (!canWriteBackground()) return;
+    var now = new Date();
+    var ym = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2);
+    var ref = database.ref('settings/mapUsage/' + ym + '/count');
+    ref.once('value').then(function(snap) {
+        var count = (snap.val() || 0) + 1;
+        return ref.set(count);
+    }).catch(function(err) {
+        console.log('地圖用量計數寫入失敗（不影響地圖載入）:', err);
+    });
+}
+
+// ---- 依登入／審核狀態刷新整個寫入 UI ----
+function refreshWriteAccess() {
+    var state = 'logged-out';
+    if (currentAuthUser) state = isApproved ? 'approved' : 'pending';
+    document.body.setAttribute('data-auth-state', state);
+
+    var statusLine = document.getElementById('auth-status-line');
+    var userLabel = document.getElementById('auth-user-label');
+    var uidLine = document.getElementById('auth-uid-line');
+    var badge = document.getElementById('auth-approval-badge');
+    var btnLogout = document.getElementById('btn-logout');
+    var btnGoogle = document.getElementById('btn-google-login');
+    var btnEmailLogin = document.getElementById('btn-email-login');
+    var btnSignup = document.getElementById('btn-email-signup');
+
+    if (statusLine) {
+        if (!currentAuthUser) {
+            statusLine.textContent = '未登入：目前僅可瀏覽，登入後需等待審核通過才能編輯。';
+        } else if (isApproved) {
+            statusLine.textContent = '已登入且已通過審核：可以新增、認領、編輯與刪除。';
+        } else {
+            statusLine.textContent = '已登入，等待管理員審核：目前僅可瀏覽，通過後才能編輯。';
+        }
+    }
+    if (userLabel) {
+        userLabel.textContent = currentAuthUser
+            ? ('👤 ' + (currentAuthUser.displayName || currentAuthUser.email || ''))
+            : '👤 尚未登入';
+    }
+    if (uidLine) {
+        uidLine.textContent = currentAuthUser ? ('UID：' + currentAuthUser.uid) : '';
+    }
+    if (badge) {
+        badge.textContent = !currentAuthUser ? '未登入' : (isApproved ? '✅ 已審核可編輯' : '⏳ 等待審核');
+        badge.style.background = !currentAuthUser ? '#f1f5f9' : (isApproved ? '#dcfce7' : '#fef3c7');
+        badge.style.color = !currentAuthUser ? '#64748b' : (isApproved ? '#166534' : '#92400e');
+    }
+
+    // 登入／登出按鈕切換（元素不存在時不做任何事，避免報錯）
+    var loggedIn = !!currentAuthUser;
+    if (btnLogout) btnLogout.style.display = loggedIn ? '' : 'none';
+    if (btnGoogle) btnGoogle.style.display = loggedIn ? 'none' : '';
+    if (btnEmailLogin) btnEmailLogin.style.display = loggedIn ? 'none' : '';
+    if (btnSignup) btnSignup.style.display = loggedIn ? 'none' : '';
+
+    // 新增按鈕（#main-fab）：未通過審核時隱藏。
+    // 這只是讓畫面不要出現按了也不能用的按鈕，真正的防線是
+    // requireApproved()＋資料庫規則，就算按鈕被繞過也寫不進去。
+    var fab = document.getElementById('main-fab');
+    if (fab) fab.style.display = isApproved ? '' : 'none';
+
+    // 審核清單：只有擁有者看得到
+    var approvalBox = document.getElementById('approval-list-container');
+    if (approvalBox) {
+        if (isOwner()) {
+            approvalBox.style.display = '';
+            refreshApprovalList();
+        } else {
+            approvalBox.style.display = 'none';
+        }
+    }
+}
+
+// ---- 審核清單（只有擁有者可以讀取，見 database.rules.json）----
+function refreshApprovalList() {
+    var listEl = document.getElementById('approval-list');
+    if (!listEl) return;
+    if (!isOwner()) {
+        listEl.innerHTML = '';
+        return;
+    }
+    listEl.innerHTML = '<div style="font-size:12px;color:#64748b;">載入中…</div>';
+    database.ref('pendingUsers').once('value').then(function(snap) {
+        var val = snap.val() || {};
+        var uids = Object.keys(val);
+        if (uids.length === 0) {
+            listEl.innerHTML = '<div style="font-size:12px;color:#64748b;">目前沒有等待審核的申請。</div>';
+            return;
+        }
+        var html = '';
+        uids.forEach(function(uid) {
+            var p = val[uid] || {};
+            var when = p.createdAt ? new Date(p.createdAt).toLocaleString('zh-TW') : '';
+            html += '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin-bottom:8px;">'
+                + '<div style="font-size:13px;font-weight:700;">' + escapeHtml(p.displayName || p.email || uid) + '</div>'
+                + '<div style="font-size:12px;color:#64748b;">' + escapeHtml(p.email || '') + ' · ' + escapeHtml(p.provider || '') + ' · ' + escapeHtml(when) + '</div>'
+                + '<div style="font-size:11px;color:#94a3b8;word-break:break-all;">UID：' + escapeHtml(uid) + '</div>'
+                + '<div style="margin-top:6px;display:flex;gap:6px;">'
+                + '<button type="button" onclick="approveUser(\'' + uid + '\')" style="background:#16a34a;color:#fff;border:none;border-radius:8px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;">通過</button>'
+                + '<button type="button" onclick="rejectUser(\'' + uid + '\')" style="background:#fff;border:1px solid #fecaca;color:#dc2626;border-radius:8px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;">拒絕</button>'
+                + '</div></div>';
+        });
+        listEl.innerHTML = html;
+    }).catch(function(err) {
+        console.log('讀取審核清單失敗:', err);
+        listEl.innerHTML = '<div style="font-size:12px;color:#dc2626;">讀取失敗，請按「重新整理」再試一次。</div>';
+    });
+}
+
+// ---- 擁有者按「通過」：寫入 approvedUsers，並從待審核清單移除 ----
+function approveUser(uid) {
+    if (!isOwner()) {
+        alert('只有管理員可以審核。');
+        return;
+    }
+    if (!uid) return;
+    database.ref('approvedUsers/' + uid).set(true).then(function() {
+        return database.ref('pendingUsers/' + uid).remove();
+    }).then(function() {
+        alert('已通過審核，對方重新整理頁面（或按「重新確認審核狀態」）後即可編輯。');
+        refreshApprovalList();
+    }).catch(function(err) {
+        alert('審核失敗：' + err.message);
+    });
+}
+
+// ---- 擁有者按「拒絕」：從待審核清單移除（對方下次登入會自動重新送出申請）----
+function rejectUser(uid) {
+    if (!isOwner()) {
+        alert('只有管理員可以審核。');
+        return;
+    }
+    if (!uid || !confirm('確定要拒絕這位使用者的申請嗎？對方將維持僅可瀏覽，之後可再重新申請。')) return;
+    database.ref('pendingUsers/' + uid).remove().then(function() {
+        return database.ref('approvedUsers/' + uid).remove();
+    }).then(function() {
+        refreshApprovalList();
+    }).catch(function(err) {
+        alert('拒絕失敗：' + err.message);
+    });
+}
+
+// ---- 登入狀態的唯一入口：登入、登出、重新整理頁面都會跑這裡 ----
+auth.onAuthStateChanged(function(user) {
+    currentAuthUser = user || null;
+    isApproved = false;
+    isAuthReady = true;
+    _pendingRequestSent = false;
+    refreshWriteAccess(); // 先更新畫面（登入／登出按鈕、狀態文字）
+    if (user) {
+        checkApproval(user); // 查審核狀態，查完會再更新一次畫面
+    }
+});
+
 
     let dataList = [];
     let postcardList = [];
@@ -606,7 +983,8 @@
         if(tab === 'settings' || tab === 'cloud' || tab === 'ocr' || tab === 'map' || tab === 'coco' || tab === 'family') {
             document.getElementById('main-fab').style.display = 'none';
         } else {
-            document.getElementById('main-fab').style.display = 'flex';
+            // 未通過審核時不顯示新增按鈕（refreshWriteAccess() 同步控制）
+            document.getElementById('main-fab').style.display = (typeof isApproved !== 'undefined' && isApproved) ? 'flex' : 'none';
         }
         if ((tab === 'cloud' || tab === 'ocr') && !navEl) {
             const setNav = document.getElementById('nav-settings');
@@ -835,6 +1213,7 @@
     };
 
     window.handleRouteUpload = function(event) {
+        if (!requireApproved('分享')) return;
         clearCurrentRoute();
         const file = event.target.files[0];
         if (!file) return;
@@ -1049,6 +1428,7 @@
 
     
     window.updateRouteToCloud = function() {
+        if (!requireApproved('分享')) return;
         if (routeCoordinates.length === 0) return alert('目前畫面沒有路線！');
         if (!window.currentCloudRoute) return;
         const key = window.currentCloudRoute.key;
@@ -1072,6 +1452,7 @@
     };
 
     window.saveRouteToCloud = function() {
+        if (!requireApproved('分享')) return;
         if (routeCoordinates.length === 0) return alert('目前畫面沒有路線！請先建立或上傳路線。');
         
         const name = prompt('請為這條路線命名以分享至雲端 (例如：台北車站種花路線)：');
@@ -1168,6 +1549,7 @@
     };
 
     window.renameCloudRoute = function(key, currentName) {
+        if (!requireApproved('編輯')) return;
         const newName = prompt('請輸入新的路線名稱：', currentName);
         if (newName !== null && newName.trim() !== '' && newName.trim() !== currentName) {
             dbRef('routes/' + key).update({ name: newName.trim() });
@@ -1176,6 +1558,7 @@
 
     
     window.renameCurrentCloudRoute = function() {
+        if (!requireApproved('編輯')) return;
         if (!window.currentCloudRoute) return;
         const key = window.currentCloudRoute.key;
         const currentName = window.currentCloudRoute.name;
@@ -1188,6 +1571,7 @@
     };
 
     window.deleteCurrentCloudRoute = function() {
+        if (!requireApproved('刪除')) return;
         if (!window.currentCloudRoute) return;
         const key = window.currentCloudRoute.key;
         if (confirm('確定要刪除這條分享的路線嗎？')) {
@@ -1197,6 +1581,7 @@
     };
 
     window.deleteCloudRoute = function(key) {
+        if (!requireApproved('刪除')) return;
         if (confirm('確定要刪除這條分享的路線嗎？')) {
             dbRef('routes/' + key).remove();
         }
@@ -1220,6 +1605,7 @@
     }
 
     function openAddModal() {
+        if (!requireApproved('新增')) return;
         const fMush = document.getElementById('form-mushroom');
         const fPost = document.getElementById('form-postcard');
         const fLand = document.getElementById('form-landmark');
@@ -2199,6 +2585,7 @@
         return [clean(idA), clean(idB)].sort().join('__');
     }
     window.ignorePostcardDupPair = function(idA, partnerIdsCsv, event) {
+        if (!requireApproved('編輯')) return;
         if (event) event.stopPropagation();
         const partnerIds = String(partnerIdsCsv || '').split(',').filter(Boolean);
         if (!idA || partnerIds.length === 0) return;
@@ -2395,14 +2782,14 @@
                             if (local[k] && !data[k]) pushBack[k] = local[k];
                         });
                         localStorage.setItem('pikmin_pc_dup_ignore_map', JSON.stringify(local));
-                        if (Object.keys(pushBack).length > 0) dbRef('user_pc_dup_ignore/' + inputId).update(pushBack);
+                        if (canWriteBackground() && Object.keys(pushBack).length > 0) dbRef('user_pc_dup_ignore/' + inputId).update(pushBack);
                         _pcDupMemo.clear();
                         updateView();
                     } catch (e) {}
                 } else {
                     try {
                         const local = getPcDupIgnoreMap();
-                        if (Object.keys(local).length > 0) dbRef('user_pc_dup_ignore/' + inputId).update(local);
+                        if (canWriteBackground() && Object.keys(local).length > 0) dbRef('user_pc_dup_ignore/' + inputId).update(local);
                     } catch (e) {}
                 }
             });
@@ -2457,14 +2844,14 @@
                                 item.sgLast = "";
                             }
                         });
-                        if (Object.keys(pushBack).length > 0) dbRef('user_sg_last/' + inputId).update(pushBack);
+                        if (canWriteBackground() && Object.keys(pushBack).length > 0) dbRef('user_sg_last/' + inputId).update(pushBack);
                         updateView();
                     } catch(e) {}
                 } else {
                     // 雲端尚無資料：把本機既有記錄上傳
                     try {
                         const local = JSON.parse(localStorage.getItem('pikmin_sgLast_map') || '{}');
-                        if (Object.keys(local).length > 0) dbRef('user_sg_last/' + inputId).update(local);
+                        if (canWriteBackground() && Object.keys(local).length > 0) dbRef('user_sg_last/' + inputId).update(local);
                     } catch(e) {}
                 }
             });
@@ -2483,7 +2870,7 @@
                             if (!data[k] || local[k] > data[k]) pushBack[k] = local[k];
                         });
                         localStorage.setItem('pikmin_coco_last_map', JSON.stringify(local));
-                        if (Object.keys(pushBack).length > 0) dbRef('user_coco_last/' + inputId).update(pushBack);
+                        if (canWriteBackground() && Object.keys(pushBack).length > 0) dbRef('user_coco_last/' + inputId).update(pushBack);
                         if (currentMode === 'coco' && typeof window.renderCocoView === 'function') {
                             window.renderCocoView();
                         }
@@ -2491,7 +2878,7 @@
                 } else {
                     try {
                         const local = JSON.parse(localStorage.getItem('pikmin_coco_last_map') || '{}');
-                        if (Object.keys(local).length > 0) dbRef('user_coco_last/' + inputId).update(local);
+                        if (canWriteBackground() && Object.keys(local).length > 0) dbRef('user_coco_last/' + inputId).update(local);
                     } catch(e) {}
                 }
             });
@@ -2510,7 +2897,7 @@
                             if (!data[k] || local[k] > data[k]) pushBack[k] = local[k];
                         });
                         localStorage.setItem('pikmin_family_last_map', JSON.stringify(local));
-                        if (Object.keys(pushBack).length > 0) dbRef('user_family_last/' + inputId).update(pushBack);
+                        if (canWriteBackground() && Object.keys(pushBack).length > 0) dbRef('user_family_last/' + inputId).update(pushBack);
                         if (currentMode === 'family' && typeof window.renderFamilyView === 'function') {
                             window.renderFamilyView();
                         }
@@ -2518,7 +2905,7 @@
                 } else {
                     try {
                         const local = JSON.parse(localStorage.getItem('pikmin_family_last_map') || '{}');
-                        if (Object.keys(local).length > 0) dbRef('user_family_last/' + inputId).update(local);
+                        if (canWriteBackground() && Object.keys(local).length > 0) dbRef('user_family_last/' + inputId).update(local);
                     } catch(e) {}
                 }
             });
@@ -2530,6 +2917,7 @@
     }
 
     function toggleCollectPostcard(id) {
+        if (!requireApproved('收藏')) return;
         if (!currentSyncId) { alert('請先切換到「設定」頁面輸入您的「同步代號」，才能啟用跨裝置收藏功能喔！'); switchTab('settings'); document.getElementById('sync-user-id').focus(); return; }
         let updatedFavorites = [...cloudFavorites];
         if (updatedFavorites.includes(id)) updatedFavorites = updatedFavorites.filter(item => item !== id);
@@ -2538,6 +2926,7 @@
     }
 
     function togglePcFav(id) {
+        if (!requireApproved('收藏')) return;
         if (!currentSyncId) { alert('請先切換到「設定」頁面輸入您的「同步代號」，才能啟用我的最愛功能喔！'); switchTab('settings'); document.getElementById('sync-user-id').focus(); return; }
         let updated = [...cloudPcFav];
         if (updated.includes(id)) updated = updated.filter(x => x !== id);
@@ -2546,6 +2935,7 @@
     }
 
     function markPostcardClaimedToday(id, e) {
+        if (!requireApproved('記錄領取')) return;
         if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
         const now = new Date();
         const y = now.getFullYear();
@@ -2585,6 +2975,7 @@
     }
 
     function markGroupClaimedToday(mainAct, subAct, e) {
+        if (!requireApproved('記錄領取')) return;
         if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
         const now = new Date();
         const y = now.getFullYear();
@@ -2771,6 +3162,7 @@
     let _didMigrateClaimerSlot0 = false;
     function migrateClaimerSlot0Once(list) {
         if (_didMigrateClaimerSlot0 || !Array.isArray(list) || list.length === 0) return;
+        if (!canWriteBackground()) return;
         _didMigrateClaimerSlot0 = true;
         list.forEach((item) => {
             const claimer = (item.user || '').trim();
@@ -2794,7 +3186,7 @@
         if (cloudData) {
             Object.keys(cloudData).forEach((key) => {
                 const item = cloudData[key];
-                if (isAutoDeleteOn && item.targetTime != null && (now - item.targetTime >= 7200000)) {
+                if (isAutoDeleteOn && canWriteBackground() && item.targetTime != null && (now - item.targetTime >= 7200000)) {
                     dbRef('mushrooms_v2/' + key).remove();
                 } else {
                     const normCoord = normalizeCoords(item.coords || '').toLowerCase();
@@ -2881,7 +3273,7 @@
         }
     });
 
-    dbRef('views').transaction(curr => (curr || 0) + 1);
+    recordPageViewIfApproved();
     dbRef('views').on('value', snap => { document.getElementById('view-counter-text').innerText = `雲端總瀏覽次數：${snap.val() || 0} 次`; });
 
     const nowMonth = new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
@@ -2933,12 +3325,12 @@
                 if (typeVal === '行李標籤' || typeVal === '行李吊牌') {
                     typeVal = '機場';
                     subtypeVal = '機場行李吊牌';
-                    // 自動回寫資料庫修正舊資料
-                    dbRef('landmarks/' + key).update({ type: '機場', subtype: '機場行李吊牌' });
+                    // 自動回寫資料庫修正舊資料（只有通過審核的人才寫入）
+                    if (canWriteBackground()) dbRef('landmarks/' + key).update({ type: '機場', subtype: '機場行李吊牌' });
                 }
                 if (typeVal === '機場' && !subtypeVal) {
                     subtypeVal = '飛機玩具';
-                    dbRef('landmarks/' + key).update({ subtype: '飛機玩具' });
+                    if (canWriteBackground()) dbRef('landmarks/' + key).update({ subtype: '飛機玩具' });
                 }
                 const locNorm = normalizeCountryAndCity(cloudData[key].country || '', cloudData[key].city || '');
                 landmarkList.push({
@@ -3096,6 +3488,7 @@
     };
 
     window.toggleLandmarkConfirmedQuick = function(id, currentConfirmed, event) {
+        if (!requireApproved('編輯')) return;
         if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
         dbRef('landmarks/' + id).update({ confirmed: !currentConfirmed });
     };
@@ -3499,6 +3892,7 @@
     }
 
     function deleteLandmark(id) {
+        if (!requireApproved('刪除')) return;
         if (confirm('確定要刪除這筆純點資料嗎？')) {
             dbRef('landmarks/' + id).remove();
         }
@@ -3510,6 +3904,7 @@
     }
 
     function saveAutoDeletePref() {
+        if (!requireApproved('更改設定')) return;
         const cb = document.getElementById('auto-delete-toggle');
         if (!cb) return;
         // 寫入 Firebase，全域生效
@@ -3531,7 +3926,7 @@
         
         // 一次性遷移：把 localStorage 的舊計數搬到 Firebase
         const oldUsage = JSON.parse(localStorage.getItem('pikmin_vision_usage') || '{"month":"","count":0}');
-        if (oldUsage.month === month && oldUsage.count > 0) {
+        if (oldUsage.month === month && oldUsage.count > 0 && canWriteBackground()) {
             ref.transaction((curr) => {
                 const firebaseCount = curr || 0;
                 const localCount = oldUsage.count;
@@ -3572,6 +3967,7 @@
     }
 
     function incrementVisionUsage() {
+        if (!canWriteBackground()) return;
         const month = getCurrentMonth();
         dbRef('vision_usage/' + month).transaction((curr) => {
             const next = (curr || 0) + 1;
@@ -4836,8 +5232,8 @@
                 if (now >= midnightUTC + 3600000) shouldRemove = true;
             }
 
-            // 動態檢查自動刪除開關
-            if (isAutoDeleteOn && shouldRemove) {
+            // 動態檢查自動刪除開關（只有通過審核的人才會真的刪除）
+            if (isAutoDeleteOn && canWriteBackground() && shouldRemove) {
                 removingIds.add(item.id);
                 dbRef('mushrooms_v2/' + item.id).remove();
             }
@@ -4866,6 +5262,7 @@
     let _isAddingMushroom = false;
     const _recentMushCoords = new Map();
     async function addItem() {
+        if (!requireApproved('新增')) return;
         if (currentMode === 'mushroom') {
             if (_isAddingMushroom) return;
             _isAddingMushroom = true;
@@ -5143,6 +5540,7 @@
     }
 
     function deleteItem(id, mode = 'mushroom') {
+        if (!requireApproved('刪除')) return;
         if (mode === 'postcard') {
             const pwd = prompt("⚠️ 刪除明信片需要同意。\n請輸入刪除密碼：");
             if (pwd !== "1215") { if (pwd !== null) alert("❌ 密碼錯誤，無法刪除！"); return; }
@@ -5153,6 +5551,7 @@
     }
 
     function duplicatePostcard(id) {
+        if (!requireApproved('複製')) return;
         const item = postcardList.find(p => p.id === id);
         if (!item) return;
         if (!confirm(`📋 確定要複製「${item.name}」這張明信片嗎？\n（將新增一份完全相同的資料）`)) return;
@@ -5181,6 +5580,7 @@
     }
 
     function openClaimModalById(id) {
+        if (!requireApproved('認領')) return;
         const item = dataList.find(i => i.id === id);
         if (!item) return;
         currentClaimingId = id;
@@ -5192,6 +5592,7 @@
     }
 
     function submitClaim() {
+        if (!requireApproved('認領')) return;
         const usernameInput = document.getElementById('modal-username').value.trim();
         if (!usernameInput) { alert('請輸入認領人的名字！'); return; }
         const d = parseInt(document.getElementById('modal-days').value, 10) || 0, h = parseInt(document.getElementById('modal-hours').value, 10) || 0, m = parseInt(document.getElementById('modal-minutes').value, 10) || 0;
@@ -5212,6 +5613,7 @@
     }
 
     function openTimeModalById(id, mode) {
+        if (!requireApproved('編輯')) return;
         let item;
         if (mode === 'mushroom') {
             item = dataList.find(i => i.id === id);
@@ -5422,6 +5824,7 @@
     }
 
     function submitDataEdit() {
+        if (!requireApproved('編輯')) return;
         if (currentEditingType === 'mushroom') {
             const newUser = document.getElementById('edit-user').value.trim();
             const d = parseInt(document.getElementById('edit-days').value, 10) || 0, h = parseInt(document.getElementById('edit-hours').value, 10) || 0, m = parseInt(document.getElementById('edit-minutes').value, 10) || 0;
@@ -5687,6 +6090,7 @@
     }
 
     function fillAllSlots(id) {
+        if (!requireApproved('編輯')) return;
         const item = dataList.find(i => i.id === id);
         if (!item) return;
         let currentSlots = item.slots ? [...item.slots] : ['', '', '', '', ''];
@@ -5696,6 +6100,7 @@
     }
 
     function setSlotUser(id, index, name) {
+        if (!requireApproved('編輯')) return;
         if (index < 0 || index >= 5) return;
         const item = dataList.find(i => i.id === id);
         if (!item) return;
@@ -5721,6 +6126,7 @@
     }
 
     function toggleSlot(id, index, evt) {
+        if (!requireApproved('編輯')) return;
         if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
             openSlotPicker(id, index, evt);
             return;
@@ -6535,6 +6941,7 @@
     }
 
     function saveCustomCalendarEvents(events) {
+        if (!requireApproved('新增活動')) return;
         localStorage.setItem('pikmin_custom_calendar_events', JSON.stringify(events));
         if (typeof currentSyncId !== 'undefined' && currentSyncId && typeof dbRef === 'function') {
             dbRef('user_calendar_events/' + currentSyncId).set(events);
@@ -7429,6 +7836,7 @@ function layoutWeekEvents(weekEvents) {
     };
 
     window.saveCustomEvent = function(e) {
+        if (!requireApproved('新增活動')) return;
         if (e && e.preventDefault) e.preventDefault();
         const editId = document.getElementById('ce-edit-id').value;
         const title = document.getElementById('ce-title').value.trim();
@@ -7481,6 +7889,7 @@ function layoutWeekEvents(weekEvents) {
     };
 
     window.deleteCustomEventById = function(id) {
+        if (!requireApproved('新增活動')) return;
         if (!confirm('確定要刪除這筆自訂特殊活動嗎？')) return;
         let events = getCustomCalendarEvents();
         events = events.filter(x => x.id !== id);
@@ -9036,6 +9445,7 @@ function layoutWeekEvents(weekEvents) {
     }
 
     window.openSpotOverrideModal = function(brand, spotId, e) {
+        if (!requireApproved('編輯')) return;
         if (e && e.stopPropagation) e.stopPropagation();
         const modal = document.getElementById('spot-override-modal');
         if (!modal) return;
@@ -9095,6 +9505,7 @@ function layoutWeekEvents(weekEvents) {
     };
 
     window.saveSpotOverride = function(e) {
+        if (!requireApproved('編輯')) return;
         if (e) e.preventDefault();
         const brand = document.getElementById('so-brand').value;
         let spotId = document.getElementById('so-spot-id').value;
@@ -9153,6 +9564,7 @@ function layoutWeekEvents(weekEvents) {
     };
 
     window.deleteCurrentSpotOverride = function() {
+        if (!requireApproved('編輯')) return;
         const brand = document.getElementById('so-brand').value;
         const spotId = document.getElementById('so-spot-id').value;
         const storeName = document.getElementById('so-store-name').value.trim() || spotId;
@@ -9186,6 +9598,7 @@ function layoutWeekEvents(weekEvents) {
     };
 
     window.restoreCurrentSpotDefault = function() {
+        if (!requireApproved('編輯')) return;
         const brand = document.getElementById('so-brand').value;
         const spotId = document.getElementById('so-spot-id').value;
         if (!spotId) return;
@@ -9211,6 +9624,7 @@ function layoutWeekEvents(weekEvents) {
     };
 
     window.restoreDeletedSpotOverride = function(brand, spotId) {
+        if (!requireApproved('編輯')) return;
         const isCoco = brand === 'coco';
         const ovMap = isCoco ? cocoOverridesMap : familyOverridesMap;
         const dbNode = isCoco ? 'coco_overrides' : 'family_overrides';
@@ -10025,6 +10439,7 @@ const distKey = `${cityName}__${distName}`;
         return pinnedMushroomsSet;
     }
     window.toggleMushPin = function(id) {
+        if (!requireApproved('釘選')) return;
         const ref = database.ref('mushroom_pins/' + id);
         if (pinnedMushroomsSet.has(id)) {
             ref.remove();
@@ -10035,6 +10450,7 @@ const distKey = `${cityName}__${distName}`;
 
     // 批次新增特殊金盆
     window.submitSgBatch = async function() {
+        if (!requireApproved('新增')) return;
         const textarea = document.getElementById('sg-batch-textarea');
         if (!textarea) return;
         const lines = textarea.value.split('\n').map(l => l.trim()).filter(Boolean);
@@ -12492,6 +12908,7 @@ const distKey = `${cityName}__${distName}`;
         }
 
         function toggleItemEnabled(item, isEnabled) {
+            if (!canWriteBackground()) return;
             if (item.isLocal) {
                 const data = getLocalInvites();
                 if (data[item.id]) {
@@ -12505,6 +12922,7 @@ const distKey = `${cityName}__${distName}`;
         }
 
         function updateItemCount(item, delta) {
+            if (!canWriteBackground()) return;
             let newCount = (item.count || 0) + delta;
             if (newCount < 0) newCount = 0;
             const curYM = getInviteYearMonth();
@@ -12525,6 +12943,7 @@ const distKey = `${cityName}__${distName}`;
         }
 
         function resetItemCount(item) {
+            if (!canWriteBackground()) return;
             if (confirm(`確定要將「${item.name}」的執行次數重置為 0 嗎？`)) {
                 const curYM = getInviteYearMonth();
                 if (item.isLocal) {
@@ -12661,7 +13080,7 @@ const distKey = `${cityName}__${distName}`;
                         setLocalInvites(data);
                         renderAllInvites();
                     } else if (typeof database !== 'undefined') {
-                        database.ref('shared_invites/' + item.id).update({
+                        if (canWriteBackground()) database.ref('shared_invites/' + item.id).update({
                             name: newName.trim(),
                             target: newTarget
                         });
@@ -12683,7 +13102,7 @@ const distKey = `${cityName}__${distName}`;
                         setLocalInvites(data);
                         renderAllInvites();
                     } else if (typeof database !== 'undefined') {
-                        database.ref('shared_invites/' + item.id).remove();
+                        if (canWriteBackground()) database.ref('shared_invites/' + item.id).remove();
                     }
                 }
             };
@@ -12862,7 +13281,7 @@ const distKey = `${cityName}__${distName}`;
                     setLocalInvites(localData);
 
                     // Reset public
-                    if (typeof database !== 'undefined') {
+                    if (canWriteBackground() && typeof database !== 'undefined') {
                         database.ref('shared_invites').once('value', snap => {
                             const fbData = snap.val() || {};
                             const updates = {};
@@ -12918,7 +13337,9 @@ const distKey = `${cityName}__${distName}`;
                 };
 
                 if (isPublic) {
-                    if (typeof database !== 'undefined') {
+                    if (!canWriteBackground()) {
+                        alert('請先登入並通過管理員審核，才能新增公開邀請連結。');
+                    } else if (typeof database !== 'undefined') {
                         database.ref('shared_invites').push(newObj);
                     }
                 } else {
@@ -12944,10 +13365,10 @@ const distKey = `${cityName}__${distName}`;
                 Object.keys(fbData).forEach(key => {
                     const it = fbData[key];
                     if (!it) return;
-                    if (!it.countMonth) {
+                    if (canWriteBackground() && !it.countMonth) {
                         it.countMonth = curYM;
                         database.ref('shared_invites/' + key).update({ countMonth: curYM });
-                    } else if (it.countMonth !== curYM) {
+                    } else if (canWriteBackground() && it.countMonth !== curYM) {
                         it.count = 0;
                         it.countMonth = curYM;
                         autoResetCount++;
@@ -12998,6 +13419,7 @@ const distKey = `${cityName}__${distName}`;
         let mailHistoryCache = [];
         function getMailHistory() { return mailHistoryCache; }
         function addMailHistory(address) {
+            if (!canWriteBackground()) return;
             if (typeof database === 'undefined') return;
             database.ref('mail_history').push({ address, time: Date.now(), code: null }).then(() => {
                 // 超過上限時刪除最舊的
@@ -13010,6 +13432,7 @@ const distKey = `${cityName}__${distName}`;
             });
         }
         function updateMailHistoryCode(address, code) {
+            if (!canWriteBackground()) return;
             if (typeof database === 'undefined') return;
             const item = mailHistoryCache.find(i => i.address === address);
             if (item && item.key) database.ref('mail_history/' + item.key).update({ code });
@@ -13041,6 +13464,7 @@ const distKey = `${cityName}__${distName}`;
         const clearMailHistoryBtn = document.getElementById('cloud-clearMailHistoryBtn');
         if (clearMailHistoryBtn) {
             clearMailHistoryBtn.onclick = () => {
+                if (!canWriteBackground()) return;
                 if (confirm('確定要清除所有郵箱記錄？（所有裝置都會清除）') && typeof database !== 'undefined') {
                     database.ref('mail_history').remove();
                 }
@@ -14003,6 +14427,7 @@ const distKey = `${cityName}__${distName}`;
         };
 
         function saveToCloud(text, statusMsg) {
+            if (!canWriteBackground()) return;
             window.initOcrToolIfNeeded();
             if (!scratchpadRef) return;
             isLocalUpdatingCloud = true;
@@ -14151,12 +14576,16 @@ const distKey = `${cityName}__${distName}`;
                 alert('🚫 本月地圖免費 API 載入額度已耗盡 (已達 28,000 次)。\n為避免產生額外費用，地圖功能本月將暫停服務。');
                 return;
             }
+        } catch (e) {
+            // 讀取用量失敗也不擋地圖載入
+            console.log('檢查地圖用量失敗（不影響地圖載入）:', e);
+        }
             
             if (isMapScriptLoading) return;
             isMapScriptLoading = true;
             
-            // Increment the counter
-            await usageRef.set(currentCount + 1);
+            // 用量計數：只有通過審核的人才計數，失敗也不擋地圖載入
+            countMapUsageIfApproved();
             
             // Load the script
             const script = document.createElement('script');
@@ -14165,10 +14594,7 @@ const distKey = `${cityName}__${distName}`;
             script.defer = true;
             document.head.appendChild(script);
             
-        } catch (e) {
-            console.error('Failed to check map usage', e);
-            alert('無法檢查地圖額度，地圖載入失敗。');
-        }
+
     }
 
     async function initMap() {
