@@ -482,7 +482,7 @@
 
     // ======= Firebase 設定 ==========
     const firebaseConfig = {
-        apiKey: "AIzaSyBkmQhSKbiSTeHkbAnjSZTgYtGbmPySJbo",
+        apiKey: "AIzaSyBkmQhSKbiSTeHkbAnjSZtGyTgbmPySJbo",
         authDomain: "pikmin-tracker-3cf56.firebaseapp.com",
         databaseURL: "https://pikmin-tracker-3cf56-default-rtdb.firebaseio.com/",
         projectId: "pikmin-tracker-3cf56",
