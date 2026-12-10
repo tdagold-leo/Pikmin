@@ -602,13 +602,14 @@
 //       本檔案用到的 escapeHtml() 是 main.js 原本就有的函式。
 // =====================================================================
 
-// [必改] 把 'OWNER_UID_HERE' 換成你的 Firebase Auth UID。
+// 擁有者 UID 清單（可有多個帳號）。
+// 用途：只有這些 UID 看得到審核清單、可以按「通過／拒絕」。
 // 取得方式：先用任一方式登入一次 → Firebase Console → Authentication
 // → Users → 找到你的帳號 → 複製 UID。
-// 用途：只有這個 UID 看得到審核清單、可以按「通過／拒絕」。
-// database.rules.json 裡的 'OWNER_UID_HERE' 也要換成同一個 UID
-//（檔案內出現幾次就要換幾次，建議用「全部取代」）。
-var OWNER_UID = 'AsGEC9hIF0WqPxra2LNU2bk8UGr1';
+// database.rules.json 裡的擁有者 UID 也要同步換成這幾個 UID。
+// [0] Hotmail Email：tda46@hotmail.com
+// [1] Google：tdagold@gmail.com
+var OWNER_UIDS = ['AsGEC9hIF0WqPxra2LNU2bk8UGr1', 'xRndJs1srOU1tLsGY4qAp6glnVD3'];
 
 // ---- 登入狀態（全域，供其他函式讀取）----
 var currentAuthUser = null; // firebase.User 或 null
@@ -770,8 +771,8 @@ function signOutUser() {
 
 // ---- 目前登入者是不是擁有者 ----
 function isOwner() {
-    // OWNER_UID 還沒換成真實 UID 時，一律當作不是擁有者（最安全）。
-    return !!currentAuthUser && OWNER_UID !== 'OWNER_UID_HERE' && currentAuthUser.uid === OWNER_UID;
+    // 只有 OWNER_UIDS 清單裡的 UID 才是擁有者。
+    return !!currentAuthUser && OWNER_UIDS.indexOf(currentAuthUser.uid) !== -1;
 }
 
 // ---- 查一次審核狀態（approvedUsers/<uid> 是不是 true）----
