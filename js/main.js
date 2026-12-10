@@ -619,8 +619,49 @@ var _pendingRequestSent = false; // 本次連線是否已送出審核申請
 var auth = firebase.auth();
 var googleProvider = new firebase.auth.GoogleAuthProvider();
 
+// ---- 登入除錯（暫時）：把跳轉登入的過程寫進登入卡片，方便在手機上看到真正原因 ----
+// 訊息會先存到 localStorage 再顯示，跳轉回來重整頁面也不會不見
+var AUTH_DEBUG_KEY = 'pikmin_auth_debug';
+function authDebugLog(msg) {
+    try {
+        var time = new Date();
+        var stamp = ('0' + time.getHours()).slice(-2) + ':' + ('0' + time.getMinutes()).slice(-2) + ':' + ('0' + time.getSeconds()).slice(-2);
+        var lines = JSON.parse(localStorage.getItem(AUTH_DEBUG_KEY) || '[]');
+        lines.push(stamp + ' ' + msg);
+        while (lines.length > 30) lines.shift();
+        localStorage.setItem(AUTH_DEBUG_KEY, JSON.stringify(lines));
+        renderAuthDebug(lines);
+    } catch (e) {}
+    try { console.log('[auth-debug] ' + msg); } catch (e2) {}
+}
+function renderAuthDebug(lines) {
+    try {
+        var box = document.getElementById('auth-debug-box');
+        if (!box) return;
+        box.style.display = 'block';
+        box.textContent = (lines && lines.length ? lines.join('\n') : '（目前沒有除錯訊息）');
+    } catch (e) {}
+}
+(function() {
+    try {
+        var lines = JSON.parse(localStorage.getItem(AUTH_DEBUG_KEY) || '[]');
+        renderAuthDebug(lines);
+        authDebugLog('頁面載入，網址參數=' + (window.location.search || '(無)') + '，hash=' + (window.location.hash || '(無)'));
+    } catch (e) {}
+})();
+window.addEventListener('error', function(e) {
+    try { authDebugLog('頁面錯誤：' + (e.message || '') + ' @ ' + (e.filename || '') + ':' + (e.lineno || '')); } catch (_) {}
+});
+
 // 跳轉登入回來後取回結果；失敗時顯示原因（成功時由下方的 onAuthStateChanged 接手）
-auth.getRedirectResult().catch(function(error) {
+auth.getRedirectResult().then(function(result) {
+    if (result && result.user) {
+        authDebugLog('跳轉回來：成功，' + (result.user.email || result.user.uid));
+    } else {
+        authDebugLog('跳轉回來：無結果（一般載入或已處理）');
+    }
+}).catch(function(error) {
+    authDebugLog('跳轉回來：失敗 ' + (error.code || '') + ' ' + (error.message || ''));
     alert('Google 登入失敗：' + authErrorMessage(error));
 });
 
@@ -672,7 +713,9 @@ function _readAuthForm() {
 
 // ---- Google 登入（整頁跳轉；手機 App 內建瀏覽器常擋彈窗，跳轉比較穩）----
 function signInWithGoogle() {
+    authDebugLog('Google 登入：開始跳轉');
     auth.signInWithRedirect(googleProvider).catch(function(error) {
+        authDebugLog('跳轉啟動失敗 ' + (error.code || '') + ' ' + (error.message || ''));
         alert('Google 登入失敗：' + authErrorMessage(error));
     });
 }
@@ -960,6 +1003,7 @@ auth.onAuthStateChanged(function(user) {
     isApproved = false;
     isAuthReady = true;
     _pendingRequestSent = false;
+    authDebugLog('登入狀態：' + (user ? ('已登入 ' + (user.email || user.uid)) : '未登入'));
     refreshWriteAccess(); // 先更新畫面（登入／登出按鈕、狀態文字）
     if (user) {
         checkApproval(user); // 查審核狀態，查完會再更新一次畫面
