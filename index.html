@@ -17,11 +17,22 @@
 
     <script>
         // 立即清除網址列尾綴參數 (?v=...)，保持網址永遠乾淨簡潔
-        if (window.location.search && (window.location.search.indexOf('v=') !== -1 || window.location.search.indexOf('_t=') !== -1 || window.location.search.indexOf('_v=') !== -1)) {
-            try {
-                window.history.replaceState(null, document.title, window.location.pathname);
-            } catch(e) {}
-        }
+        // 注意：Firebase 登入跳轉回來時，網址會帶驗證參數，必須保留給登入程式讀取，
+        // 否則登入會失敗；只有當網址參數全部都是版本參數時才清除
+        (function() {
+            var search = window.location.search;
+            if (!search) return;
+            var params = search.substring(1).split('&');
+            var onlyVersionParams = params.length > 0 && params.every(function(p) {
+                var name = p.split('=')[0];
+                return name === 'v' || name === '_t' || name === '_v';
+            });
+            if (onlyVersionParams) {
+                try {
+                    window.history.replaceState(null, document.title, window.location.pathname + window.location.hash);
+                } catch(e) {}
+            }
+        })();
     </script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
@@ -2179,8 +2190,8 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     <script src="js/family-data.js?v=202612052116"></script>
-    <script>const APP_VERSION = "2026.12.10.1930";</script>
-    <script src="js/main.js?v=202612101930"></script>
+    <script>const APP_VERSION = "2026.12.10.1950";</script>
+    <script src="js/main.js?v=202612101950"></script>
     <script src="js/autofill.js?v=202612101830"></script>
 </body>
 </html>
