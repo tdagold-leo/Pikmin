@@ -583,7 +583,7 @@
 // 用途：只有這個 UID 看得到審核清單、可以按「通過／拒絕」。
 // database.rules.json 裡的 'OWNER_UID_HERE' 也要換成同一個 UID
 //（檔案內出現幾次就要換幾次，建議用「全部取代」）。
-var OWNER_UID = 'OWNER_UID_HERE';
+var OWNER_UID = 'AsGEC9hIF0WqPxra2LNU2bk8UGr1';
 
 // ---- 登入狀態（全域，供其他函式讀取）----
 var currentAuthUser = null; // firebase.User 或 null
