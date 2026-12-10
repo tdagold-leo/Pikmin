@@ -8308,6 +8308,7 @@ function layoutWeekEvents(weekEvents) {
 
     window.toggleCocoNoBasin = function(spotId, e) {
         if (e && e.stopPropagation) e.stopPropagation();
+        if (!requireApproved('回報無盆')) return;
         const isMarked = !!cocoNoBasinMap[spotId];
         if (!isMarked) {
             const spot = cocoSpotList.find(s => s.id === spotId);
@@ -8326,6 +8327,7 @@ function layoutWeekEvents(weekEvents) {
 
     window.toggleFamilyNoBasin = function(spotId, e) {
         if (e && e.stopPropagation) e.stopPropagation();
+        if (!requireApproved('回報無盆')) return;
         const isMarked = !!familyNoBasinMap[spotId];
         if (!isMarked) {
             const spot = familySpotList.find(s => s.id === spotId);
