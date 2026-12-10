@@ -711,11 +711,17 @@ function _readAuthForm() {
     return { email: email, password: password };
 }
 
-// ---- Google 登入（整頁跳轉；手機 App 內建瀏覽器常擋彈窗，跳轉比較穩）----
+// ---- Google 登入（彈出視窗；跳轉流程在各瀏覽器上都會靜靜遺失結果，改用彈窗直接取回）----
 function signInWithGoogle() {
-    authDebugLog('Google 登入：開始跳轉');
-    auth.signInWithRedirect(googleProvider).catch(function(error) {
-        authDebugLog('跳轉啟動失敗 ' + (error.code || '') + ' ' + (error.message || ''));
+    authDebugLog('Google 登入：開始彈窗');
+    auth.signInWithPopup(googleProvider).then(function(result) {
+        if (result && result.user) {
+            authDebugLog('彈窗登入：成功，' + (result.user.email || result.user.uid));
+        } else {
+            authDebugLog('彈窗登入：無結果');
+        }
+    }).catch(function(error) {
+        authDebugLog('彈窗登入失敗 ' + (error.code || '') + ' ' + (error.message || ''));
         alert('Google 登入失敗：' + authErrorMessage(error));
     });
 }
