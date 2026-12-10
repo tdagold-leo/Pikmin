@@ -2,11 +2,22 @@
     const CURRENT_APP_VERSION = typeof APP_VERSION !== 'undefined' ? APP_VERSION : "2026.11.04.0241";
 
     // 自動清理網址列上的版本號參數，保持網址乾淨漂亮 (例如保持為 https://tdagold-leo.github.io/Pikmin/)
-    if (window.location.search && (window.location.search.includes('v=') || window.location.search.includes('_t='))) {
-        try {
-            window.history.replaceState({}, document.title, window.location.pathname);
-        } catch(e) {}
-    }
+    // 注意：Firebase 登入跳轉回來時，網址會帶驗證參數，必須保留給登入程式讀取；
+    // 只有當網址參數全部都是版本參數時才清除
+    (function() {
+        var search = window.location.search;
+        if (!search) return;
+        var params = search.substring(1).split('&');
+        var onlyVersionParams = params.length > 0 && params.every(function(p) {
+            var name = p.split('=')[0];
+            return name === 'v' || name === '_t' || name === '_v';
+        });
+        if (onlyVersionParams) {
+            try {
+                window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+            } catch(e) {}
+        }
+    })();
 
     // 防無限循環重載保護
     const RELOAD_KEY = 'pikmin_last_reload_ts';
@@ -29,7 +40,21 @@
                 const match = html.match(/const APP_VERSION = ['"]([^'"]+)['"]/);
                 if (match && match[1] && match[1] !== CURRENT_APP_VERSION) {
                     console.log('🚀 發現新版本：', match[1], '（當前版本：' + CURRENT_APP_VERSION + '）');
-                    
+
+                    // 若網址帶有非版本參數（例如 Firebase 登入跳轉回來的驗證參數），跳過自動更新，
+                    // 避免在登入流程中途重整頁面、把驗證結果弄丟（手動檢查不受影響）
+                    if (!isManual && window.location.search) {
+                        var _params = window.location.search.substring(1).split('&');
+                        var _hasNonVersionParam = _params.some(function(p) {
+                            var _name = p.split('=')[0];
+                            return _name !== 'v' && _name !== '_t' && _name !== '_v';
+                        });
+                        if (_hasNonVersionParam) {
+                            console.log('網址帶有登入驗證參數，跳過自動更新');
+                            return;
+                        }
+                    }
+
                     // 如果用戶正在編輯，則不強制更新（避免資料遺失）
                     const editModal = document.getElementById('time-modal');
                     if (editModal && editModal.style.display === 'flex') {
