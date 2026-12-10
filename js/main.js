@@ -14501,7 +14501,7 @@ const distKey = `${cityName}__${distName}`;
         };
 
         function saveToCloud(text, statusMsg) {
-            if (!canWriteBackground()) return;
+            // 通用座標暫存區已改為公開寫入（規則 .write: true），不需登入即可同步
             window.initOcrToolIfNeeded();
             if (!scratchpadRef) return;
             isLocalUpdatingCloud = true;
