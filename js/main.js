@@ -594,6 +594,11 @@ var _pendingRequestSent = false; // 本次連線是否已送出審核申請
 var auth = firebase.auth();
 var googleProvider = new firebase.auth.GoogleAuthProvider();
 
+// 跳轉登入回來後取回結果；失敗時顯示原因（成功時由下方的 onAuthStateChanged 接手）
+auth.getRedirectResult().catch(function(error) {
+    alert('Google 登入失敗：' + authErrorMessage(error));
+});
+
 // ---- 工具：把 Firebase 錯誤碼翻成中文 ----
 function authErrorMessage(error) {
     if (!error) return '未知錯誤';
@@ -640,11 +645,9 @@ function _readAuthForm() {
     return { email: email, password: password };
 }
 
-// ---- Google 登入 ----
+// ---- Google 登入（整頁跳轉；手機 App 內建瀏覽器常擋彈窗，跳轉比較穩）----
 function signInWithGoogle() {
-    auth.signInWithPopup(googleProvider).catch(function(error) {
-        // 使用者自己關掉彈窗不算錯誤，不用跳提示
-        if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') return;
+    auth.signInWithRedirect(googleProvider).catch(function(error) {
         alert('Google 登入失敗：' + authErrorMessage(error));
     });
 }
