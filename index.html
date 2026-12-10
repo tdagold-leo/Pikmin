@@ -447,6 +447,10 @@
 
                         <div style="font-size:11.5px;color:#94a3b8;margin-top:9px;line-height:1.6;">開放註冊，註冊後需等待管理員審核通過才能新增、認領、編輯與刪除。審核通過前僅可瀏覽。請用 LINE 告訴管理員你的 Email，加速審核。</div>
 
+                        <!-- 登入除錯訊息（暫時）：顯示 Google 登入跳轉的實際結果，方便在手機上看到真正原因 -->
+                        <div style="font-size:11.5px;font-weight:800;color:#64748b;margin-top:12px;">🔍 登入除錯訊息（暫時顯示）</div>
+                        <div id="auth-debug-box" style="margin-top:4px;padding:8px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;font-size:11px;line-height:1.6;color:#334155;word-break:break-all;white-space:pre-wrap;">（目前沒有除錯訊息）</div>
+
                         <!-- 審核清單（僅擁有者可見）：顯示邏輯在 login-auth.js 的 refreshWriteAccess()，
                              預設隱藏；擁有者登入時才顯示，並自動載入 pendingUsers。 -->
                         <div id="approval-list-container" style="display:none;margin-top:12px;border-top:1px dashed #e2e8f0;padding-top:10px;">
@@ -2190,8 +2194,8 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     <script src="js/family-data.js?v=202612052116"></script>
-    <script>const APP_VERSION = "2026.12.10.2020";</script>
-    <script src="js/main.js?v=202612102020"></script>
+    <script>const APP_VERSION = "2026.12.10.2030";</script>
+    <script src="js/main.js?v=202612102030"></script>
     <script src="js/autofill.js?v=202612101830"></script>
 </body>
 </html>
