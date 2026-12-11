@@ -187,6 +187,12 @@
         </section>
 
         <section id="view-goldbasin" class="view-section">
+            <!-- 搜尋框 -->
+            <div style="position:relative; display:flex; align-items:center; margin-bottom:9px;">
+                <input type="text" id="goldbasin-search" class="input-base search-input" style="width:100%; min-width:0; padding:6px 26px 6px 10px; font-size:13px;" oninput="updateView()" onchange="updateView()" onkeyup="updateView()" placeholder="🔍 搜尋金盆名稱、活動、座標、標籤...">
+                <button type="button" id="goldbasin-search-clear" onclick="document.getElementById('goldbasin-search').value=''; updateView();" title="清除搜尋" style="display:none; position:absolute; right:6px; background:none; border:none; color:#94a3b8; font-size:13px; cursor:pointer; padding:2px 4px; line-height:1;">✕</button>
+            </div>
+
             <!-- 1. 頂部 Bento 大分類儀表板切換卡 -->
             <div id="gb-bento-dashboard" class="gb-chip-bar"></div>
 
@@ -311,7 +317,7 @@
                     <div id="lm-status-filter-bar" class="lm-status-filter-bar"></div>
                 </div>
 
-                <details id="lm-cat-collapse" class="lm-cat-collapse">
+                <details id="lm-cat-collapse" class="lm-cat-collapse" ontoggle="this.querySelector('.lm-cat-chevron').textContent = this.open ? '收合 ▴' : '展開 ▾';">
                     <summary class="lm-cat-summary">
                         <span>🌱 飾品苗分類矩陣（支援複選）</span>
                         <span class="lm-cat-chevron">展開 ▾</span>
@@ -585,7 +591,7 @@
             </div>
 
             <!-- 進階 API 與配額（預設收折） -->
-            <details class="settings-advanced-collapse">
+            <details class="settings-advanced-collapse" ontoggle="this.querySelector('.lm-cat-chevron').textContent = this.open ? '收合 ▴' : '展開 ▾';">
                 <summary class="settings-advanced-summary">
                     <span>🔑 進階 API 與用量設定（地圖配額 / Vision 金鑰）</span>
                     <span class="lm-cat-chevron">展開 ▾</span>
@@ -2203,8 +2209,8 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     <script src="js/family-data.js?v=202612052116"></script>
-    <script>const APP_VERSION = "2026.12.12.0120";</script>
-    <script src="js/main.js?v=202612120120"></script>
+    <script>const APP_VERSION = "2026.12.12.0130";</script>
+    <script src="js/main.js?v=202612120130"></script>
     <script src="js/autofill.js?v=202612101830"></script>
 </body>
 </html>
