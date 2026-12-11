@@ -917,6 +917,14 @@ function refreshWriteAccess() {
     if (btnEmailLogin) btnEmailLogin.style.display = loggedIn ? 'none' : '';
     if (btnSignup) btnSignup.style.display = loggedIn ? 'none' : '';
 
+    // 已登入時隱藏登入表單與註冊說明，讓卡片不要過長（登出後會再顯示）
+    var loginForm = document.getElementById('auth-login-form');
+    if (loginForm) loginForm.style.display = loggedIn ? 'none' : '';
+    var loginNote = document.getElementById('auth-login-note');
+    if (loginNote) loginNote.style.display = loggedIn ? 'none' : '';
+    var forgotLink = document.getElementById('auth-forgot-link');
+    if (forgotLink) forgotLink.style.display = loggedIn ? 'none' : '';
+
     // 新增按鈕（#main-fab）：未通過審核時隱藏。
     // 這只是讓畫面不要出現按了也不能用的按鈕，真正的防線是
     // requireApproved()＋資料庫規則，就算按鈕被繞過也寫不進去。
