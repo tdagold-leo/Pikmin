@@ -1029,6 +1029,7 @@ auth.onAuthStateChanged(function(user) {
     let currentSyncId = '';
     let cloudFavorites = [];
     let cloudPcFav = []; // 我的最愛（獨立於已收藏）
+    let sgGroupNotes = {}; // 特殊金盆活動群組的獨立說明（settings/sgGroupNotes，key 為活動名稱）
     let favoritesListenerRef = null;
     let favPcListenerRef = null;
     let sgLastListenerRef = null;
@@ -3054,6 +3055,31 @@ auth.onAuthStateChanged(function(user) {
         return { mainAct, subAct };
     }
 
+    // 群組說明以活動名稱為 key（Firebase key 不可含 . # $ [ ] /，以底線取代）
+    function sgGroupNoteKey(mainAct) {
+        return String(mainAct || '').replace(/[.#$\[\]\/]/g, '_');
+    }
+
+    // 編輯活動群組的獨立說明（與個別金盆的說明分開存放）
+    window.editSgGroupNote = function(mainAct, e) {
+        if (e) e.stopPropagation();
+        if (!requireApproved('編輯')) return;
+        const key = sgGroupNoteKey(mainAct);
+        const current = sgGroupNotes[key] || '';
+        const input = prompt(`群組說明（${mainAct}）：\n留空並按確定可清除說明。`, current);
+        if (input === null) return;
+        const val = input.trim();
+        if (val === current) return;
+        if (val) {
+            sgGroupNotes[key] = val;
+            dbRef('settings/sgGroupNotes/' + key).set(val);
+        } else {
+            delete sgGroupNotes[key];
+            dbRef('settings/sgGroupNotes/' + key).remove();
+        }
+        updateView();
+    };
+
     function markGroupClaimedToday(mainAct, subAct, e) {
         if (!requireApproved('記錄領取')) return;
         if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
@@ -3392,6 +3418,12 @@ auth.onAuthStateChanged(function(user) {
                 homePill.className = 'cleanup-status-pill off';
             }
         }
+    });
+
+    // 特殊金盆活動群組說明（獨立於個別金盆的說明）
+    dbRef('settings/sgGroupNotes').on('value', snap => {
+        sgGroupNotes = snap.val() || {};
+        if (currentMode === 'goldbasin' || currentMode === 'postcard') updateView();
     });
 
     // 純點監聽器
@@ -11912,7 +11944,7 @@ const distKey = `${cityName}__${distName}`;
                     ${item.subname ? `<div style="font-size:11px; color:#64748b; font-weight:600; margin-top:-2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(item.subname)}</div>` : ''}
                     ${timeHtml}
                     <div class="card-sub"><span>🌍 ${safeC || '未提供'}${item.city ? ` · ${escapeHtml(item.city)}` : ''}${item.district ? ` ${escapeHtml(item.district)}` : ''}</span><div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">${providerHtml}${sgTagBadge}${item.auth ? `<span title="${escapeHtml(item.auth)}" style="background:#f5f3ff; color:#6d28d9; border:1px solid #ddd6fe; padding:1px 5px; border-radius:5px; font-size:10px; font-weight:700; display:inline-flex; align-items:center; gap:2px; cursor:default;">🔑 ${escapeHtml(item.auth)}</span>` : ''}</div></div>
-                    ${(item.note && !(grpFirst && (grpFirst.note || '') === item.note)) ? `<div class="sg-card-note" style="font-size:11px; color:#475569; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:4px 7px; line-height:1.4; word-break:break-word;">📝 ${linkifyHtml(item.note)}</div>` : ''}
+                    ${item.note ? `<div class="sg-card-note" style="font-size:11px; color:#475569; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:4px 7px; line-height:1.4; word-break:break-word;">📝 ${linkifyHtml(item.note)}</div>` : ''}
                     ${dupBadge}
                     ${distBadge}
                     ${sgDateBadge}
@@ -12241,7 +12273,8 @@ const distKey = `${cityName}__${distName}`;
                                         metaParts.push(`⏱ ${formatSgCooldownLabel(cdVal, true)}`);
                                     }
                                 }
-                                const noteHtml = (firstItem && firstItem.note) ? `<div class="sq-note-line">📝 ${linkifyHtml(firstItem.note)}</div>` : '';
+                                const groupNote = sgGroupNotes[sgGroupNoteKey(mainAct)] || '';
+                                const noteHtml = groupNote ? `<div class="sq-note-line">📝 ${linkifyHtml(groupNote)}</div>` : '';
                                 const metaPillsHtml = metaParts.length > 0 ? `<div class="sq-meta-line">${metaParts.join(' · ')}</div>` : '';
 
                                 // 領取進度條與最早下次可領日
@@ -12297,6 +12330,14 @@ const distKey = `${cityName}__${distName}`;
                                     </button>
                                 `;
 
+                                const groupNoteBtnHtml = `
+                                    <button type="button" class="group-claim-btn claimed"
+                                            onclick="editSgGroupNote('${escapeHtml(mainAct).replace(/'/g, "\\'")}', event)"
+                                            title="編輯此活動群組的說明（與個別金盆的說明分開）">
+                                        ✏️ 群組說明
+                                    </button>
+                                `;
+
                                 ah.innerHTML = `
                                     <div class="sq-header-top">
                                         <div class="title">${isActCol ? '▶' : '▼'} ${escapeHtml(mainAct)}${subReminders}</div>
@@ -12305,7 +12346,7 @@ const distKey = `${cityName}__${distName}`;
                                     ${progressHtml}
                                     ${metaPillsHtml}
                                     ${noteHtml}
-                                    <div class="sq-btn-row">${groupClaimBtnHtml}${groupCopyBtnHtml}</div>
+                                    <div class="sq-btn-row">${groupClaimBtnHtml}${groupCopyBtnHtml}${groupNoteBtnHtml}</div>
                                 `;
                                 ah.addEventListener('click', () => toggleGroup(actId));
                                 const noteLineEl = ah.querySelector('.sq-note-line');
