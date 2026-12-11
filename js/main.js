@@ -2764,11 +2764,12 @@ auth.onAuthStateChanged(function(user) {
                 // 規則 2：去重音名稱相同「且 (AND)」位於同一地點（徹底消除同座標不同名、或同名但不同座標的誤判！）
                 if (!reason && a.nameNorm && b.nameNorm && a.nameNorm === b.nameNorm) {
                     if (distKm !== null) {
-                        // 兩張都有座標：必須距離在 100m 內；若名稱較長(>=6字，非通用短名)且同國同城同行政區，放寬至 1km 內
+                        // 兩張都有座標：必須距離在 100m 內；若名稱較長(>=6字，非通用短名)且同國同城同行政區，放寬至 1km 內（特殊金盆不放寬，只判 100m 內）
                         if (distKm <= 0.1) {
                             reason = distM === 0 ? '同名+同座標' : `同名+座標差${distM}m`;
                         } else if (
                             distKm <= 1.0 &&
+                            a.typeKey !== '特殊金盆' &&
                             a.nameNorm.length >= 6 &&
                             a.countryNorm && a.countryNorm === b.countryNorm &&
                             a.cityNorm && a.cityNorm === b.cityNorm &&
@@ -2776,8 +2777,8 @@ auth.onAuthStateChanged(function(user) {
                         ) {
                             reason = '同名+同行政區';
                         }
-                    } else {
-                        // 其中一張尚未填寫座標：需同國家且同城市（若皆無城市則名稱需 >= 4 字）
+                    } else if (a.typeKey !== '特殊金盆') {
+                        // 其中一張尚未填寫座標：需同國家且同城市（若皆無城市則名稱需 >= 4 字）；特殊金盆只判 100m 內，缺座標不判
                         const sameCountry = a.countryNorm && b.countryNorm && a.countryNorm === b.countryNorm;
                         if (sameCountry) {
                             if (a.cityNorm && b.cityNorm) {
