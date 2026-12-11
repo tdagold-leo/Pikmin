@@ -6967,6 +6967,10 @@ auth.onAuthStateChanged(function(user) {
 
     window.setGbCategoryTab = function(tab) {
         gbCategoryTab = tab || 'all';
+        if (gbCategoryTab === 'all') {
+            // 點「全部」同時清除狀態篩選（可領/缺資料），回到完整列表
+            gbStatusFilter = 'all';
+        }
         if (tab === 'discontinued') {
             collapsedGroups.delete('pc-sg-top-絕版');
         } else if (tab === 'limited') {
@@ -11253,6 +11257,8 @@ const distKey = `${cityName}__${distName}`;
         pcEl.innerHTML = '';
         const searchInput = document.getElementById(prefix + '-search');
         const pcSearchVal = searchInput ? searchInput.value.trim().toLowerCase() : '';
+        const searchClearEl = document.getElementById(prefix + '-search-clear');
+        if (searchClearEl) searchClearEl.style.display = pcSearchVal ? 'block' : 'none';
         let searchCoords = null;
         const coordMatch = pcSearchVal.match(/(-?\d+(?:\.\d+)?)(?:[\s,，]+)(-?\d+(?:\.\d+)?)/);
         if (coordMatch) {
@@ -14311,6 +14317,7 @@ const distKey = `${cityName}__${distName}`;
                             sharedResultText.value = remoteText;
                         }
                     }
+                    if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
                     isLocalUpdatingCloud = false;
                     if (data && data.updatedAt) {
                         const d = new Date(data.updatedAt);
