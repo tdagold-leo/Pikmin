@@ -1040,6 +1040,43 @@ auth.onAuthStateChanged(function(user) {
     let knownMushroomGroups = new Set();
     let knownLandmarkGroups = new Set();
 
+    // 活動與期間資訊收折（已儲存的期間資訊預設收起，點擊標題列展開）
+    window.toggleSgFieldsCollapse = function(prefix) {
+        const body = document.getElementById(prefix + '-sg-fields-body');
+        if (!body) return;
+        setSgFieldsCollapsed(prefix, body.style.display !== 'none');
+    };
+
+    window.setSgFieldsCollapsed = function(prefix, collapsed) {
+        const body = document.getElementById(prefix + '-sg-fields-body');
+        const arrow = document.getElementById(prefix + '-sg-collapse-arrow');
+        const summary = document.getElementById(prefix + '-sg-collapse-summary');
+        if (body) body.style.display = collapsed ? 'none' : 'flex';
+        if (arrow) arrow.textContent = collapsed ? '▶' : '▼';
+        if (summary) summary.textContent = collapsed ? buildSgFieldsSummary(prefix) : '';
+    };
+
+    function buildSgFieldsSummary(prefix) {
+        const val = (suffix) => { const el = document.getElementById(prefix + suffix); return el ? el.value.trim() : ''; };
+        const parts = [];
+        const act = val('-sg-activity');
+        if (act) parts.push(act);
+        const type = val('-sg-type');
+        if (type === '期間') {
+            const s = val('-sg-start').slice(0, 10);
+            const e = val('-sg-end').slice(0, 10);
+            parts.push((s || e) ? `${s || '?'} ~ ${e || '?'}` : '期間');
+        } else if (type) {
+            parts.push(type);
+        }
+        const cd = val('-sg-cooldown');
+        const cdCustom = val('-sg-cooldown-custom');
+        const cdLabels = { '1': '1天', '7': '7天', '14': '14天', '30': '一個月', 'yearly_jan1': '一年一次', 'once': '限領一次' };
+        if (cd === 'custom' && cdCustom) parts.push(cdCustom + '天可領');
+        else if (cdLabels[cd]) parts.push(cdLabels[cd]);
+        return parts.join(' · ');
+    }
+
     const PUSH_CHARS = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
     function getCreatedAt(id) {
         let time = 0;
@@ -5928,43 +5965,6 @@ auth.onAuthStateChanged(function(user) {
         const openBox = document.getElementById(prefix + '-sg-open-container');
         if (sgType && openBox) openBox.style.display = sgType.value === '期間' ? 'none' : 'block';
     };
-
-    // 活動與期間資訊收折（已儲存的期間資訊預設收起，點擊標題列展開）
-    window.toggleSgFieldsCollapse = function(prefix) {
-        const body = document.getElementById(prefix + '-sg-fields-body');
-        if (!body) return;
-        setSgFieldsCollapsed(prefix, body.style.display !== 'none');
-    };
-
-    window.setSgFieldsCollapsed = function(prefix, collapsed) {
-        const body = document.getElementById(prefix + '-sg-fields-body');
-        const arrow = document.getElementById(prefix + '-sg-collapse-arrow');
-        const summary = document.getElementById(prefix + '-sg-collapse-summary');
-        if (body) body.style.display = collapsed ? 'none' : 'flex';
-        if (arrow) arrow.textContent = collapsed ? '▶' : '▼';
-        if (summary) summary.textContent = collapsed ? buildSgFieldsSummary(prefix) : '';
-    }
-
-    function buildSgFieldsSummary(prefix) {
-        const val = (suffix) => { const el = document.getElementById(prefix + suffix); return el ? el.value.trim() : ''; };
-        const parts = [];
-        const act = val('-sg-activity');
-        if (act) parts.push(act);
-        const type = val('-sg-type');
-        if (type === '期間') {
-            const s = val('-sg-start').slice(0, 10);
-            const e = val('-sg-end').slice(0, 10);
-            parts.push((s || e) ? `${s || '?'} ~ ${e || '?'}` : '期間');
-        } else if (type) {
-            parts.push(type);
-        }
-        const cd = val('-sg-cooldown');
-        const cdCustom = val('-sg-cooldown-custom');
-        const cdLabels = { '1': '1天', '7': '7天', '14': '14天', '30': '一個月', 'yearly_jan1': '一年一次', 'once': '限領一次' };
-        if (cd === 'custom' && cdCustom) parts.push(cdCustom + '天可領');
-        else if (cdLabels[cd]) parts.push(cdLabels[cd]);
-        return parts.join(' · ');
-    }
 
     function togglePostcardTimeEdit() {
         const typeEl = document.getElementById('edit-post-type');
