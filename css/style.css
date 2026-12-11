@@ -1064,7 +1064,7 @@
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
             gap: 16px;
-            align-items: stretch;
+            align-items: start;
             padding-bottom: 16px;
         }
         .settings-card {
@@ -1093,7 +1093,7 @@
         .settings-card-icon { font-size: 20px; line-height: 1; }
         .settings-card-title { font-size: 14px; font-weight: 800; color: var(--primary-dark); margin: 0; }
         .settings-card-subtitle { font-size: 10px; color: #64748b; margin: 0; }
-        .settings-card-body { padding: 14px 16px; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+        .settings-card-body { padding: 14px 16px; flex: 1; display: flex; flex-direction: column; justify-content: flex-start; }
         .settings-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
         .settings-toggle-label { font-size: 13px; font-weight: bold; color: var(--text-main); }
         .settings-toggle-desc { font-size: 11px; color: #64748b; margin-top: 2px; }
@@ -4511,7 +4511,7 @@
         color: var(--primary-dark);
     }
     .fab {
-        left: 16px;
+        left: 100px;
         right: auto;
         bottom: 18px;
         width: 52px;
