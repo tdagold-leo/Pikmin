@@ -4077,8 +4077,22 @@ auth.onAuthStateChanged(function(user) {
         }
     }
 
+    function getEffectiveVisionApiKey() {
+        let key = (localStorage.getItem('pikmin_vision_api_key') || '').trim();
+        if (!key) {
+            const el = document.getElementById('vision-api-key');
+            const domVal = el ? el.value.trim() : '';
+            if (domVal) {
+                key = domVal;
+                localStorage.setItem('pikmin_vision_api_key', key);
+            }
+        }
+        return key;
+    }
+
     function saveVisionApiKey() {
-        const key = document.getElementById('vision-api-key').value.trim();
+        const el = document.getElementById('vision-api-key');
+        const key = el ? el.value.trim() : '';
         localStorage.setItem('pikmin_vision_api_key', key);
     }
 
@@ -4262,6 +4276,7 @@ auth.onAuthStateChanged(function(user) {
 
         // 2. 透過 Canvas 取樣分析明信片右半部 (X: 64%~98%, Y: 32%~88%)
         let starYellowPct = 0;
+        let lowerYellowPct = 0;
         let stickerWhitePct = 0;
         let vibrantPetalPct = 0;
         let stickerWhiteCount = 0;
@@ -4299,9 +4314,17 @@ auth.onAuthStateChanged(function(user) {
                         const totalPixels = sw * sh;
 
                         let starYellowCount = 0;
+                        let lowerYellowCount = 0;
+                        let lowerTotalPixels = 0;
                         let vibrantPetalCount = 0;
+                        const lowerStartY = Math.round(sh * 0.57); // 約對應全圖 Y >= 64%（避開 48~60% 蘑菇星星帶）
 
                         for (let i = 0; i < data.length; i += 4) {
+                            const pxIdx = i >> 2;
+                            const py = Math.floor(pxIdx / sw);
+                            const isLower = py >= lowerStartY;
+                            if (isLower) lowerTotalPixels++;
+
                             const r = data[i];
                             const g = data[i + 1];
                             const b = data[i + 2];
@@ -4309,6 +4332,7 @@ auth.onAuthStateChanged(function(user) {
                             // 蘑菇星星金色/黃色特徵 (高 R、高 G、低 B)
                             if (r > 215 && g > 165 && b < 105 && (r - b > 115) && (g - b > 75)) {
                                 starYellowCount++;
+                                if (isLower) lowerYellowCount++;
                             }
 
                             // 大花貼紙的純白刀模外框 (靠近 255 的實心純白)
@@ -4341,6 +4365,7 @@ auth.onAuthStateChanged(function(user) {
                         }
 
                         starYellowPct = (starYellowCount / totalPixels) * 100;
+                        lowerYellowPct = lowerTotalPixels > 0 ? (lowerYellowCount / lowerTotalPixels) * 100 : 0;
                         stickerWhitePct = (stickerWhiteCount / totalPixels) * 100;
                         vibrantPetalPct = (vibrantPetalCount / totalPixels) * 100;
 
@@ -4372,12 +4397,15 @@ auth.onAuthStateChanged(function(user) {
         }
 
         // 規則判定：
-        // 1. 出現幾顆星或蘑菇結算文字就是菇
-        if (hasMushroomText || starYellowPct >= 0.35) {
+        // 1. 出現蘑菇結算文字，或出現星星黃色且下半部沒有大塊黃色花朵，就是菇
+        if (hasMushroomText || (starYellowPct >= 0.35 && lowerYellowPct < 3.0)) {
             return '菇';
         }
 
-        // 2. 出現大花朵 (純白貼紙外框 + 鮮豔花瓣，或白/灰花佔滿右下貼紙區) 就是花
+        // 2. 出現大花朵 (黃/橙花鋪滿右下區、白/灰花佔滿右下區、或純白貼紙外框 + 鮮豔花瓣) 就是花
+        if (pixelAnalyzed && !hasMushroomText && lowerYellowPct >= 8.0) {
+            return '花';
+        }
         if (pixelAnalyzed && flowerRoiNeutralPct >= 45 && flowerRoiNeutralPct >= bgRoiNeutralPct * 2.5) {
             return '花';
         }
@@ -4393,7 +4421,7 @@ auth.onAuthStateChanged(function(user) {
     }
 
     async function processVisionOcr(resultDivId, imagePayload) {
-        const apiKey = localStorage.getItem('pikmin_vision_api_key');
+        const apiKey = getEffectiveVisionApiKey();
         const resDiv = document.getElementById(resultDivId);
         
         if (!apiKey) {
@@ -4466,37 +4494,67 @@ auth.onAuthStateChanged(function(user) {
                     const candidateLines = [];
 
                     if (page && page.blocks) {
+                        // 逐 word 過濾左半部左上角 (X <= 65.5%, Y <= 45%)，避免長標題與右側 PIKMIN BLOOM 合併成同段落而被整行誤殺
+                        const leftWords = [];
                         for (const block of page.blocks) {
                             for (const paragraph of block.paragraphs) {
-                                const box = paragraph.boundingBox;
-                                if (!box || !box.vertices) continue;
-                                const pMinX = Math.min(...box.vertices.map(v => v.x || 0));
-                                const pMaxX = Math.max(...box.vertices.map(v => v.x || 0));
-                                const pMinY = Math.min(...box.vertices.map(v => v.y || 0));
-                                const pMaxY = Math.max(...box.vertices.map(v => v.y || 0));
-                                const pCenterX = (pMinX + pMaxX) / 2;
-                                const pCenterY = (pMinY + pMaxY) / 2;
+                                for (const word of (paragraph.words || [])) {
+                                    const wBox = word.boundingBox;
+                                    if (!wBox || !wBox.vertices || wBox.vertices.length === 0) continue;
+                                    const wMinX = Math.min(...wBox.vertices.map(v => v.x || 0));
+                                    const wMaxX = Math.max(...wBox.vertices.map(v => v.x || 0));
+                                    const wMinY = Math.min(...wBox.vertices.map(v => v.y || 0));
+                                    const wMaxY = Math.max(...wBox.vertices.map(v => v.y || 0));
+                                    const wCenterX = (wMinX + wMaxX) / 2;
+                                    const wCenterY = (wMinY + wMaxY) / 2;
+                                    if (wCenterX > imgW * 0.655 || wMinX > imgW * 0.635 || wCenterY > imgH * 0.45 || wMinY > imgH * 0.40) continue;
 
-                                // 嚴格限定左上角區塊：X 中心點 <= 58% 且 Y 中心點 <= 45%，且不得跨入右側 60%
-                                if (pCenterX <= imgW * 0.58 && pCenterY <= imgH * 0.45 && pMinX <= imgW * 0.55 && pMinY <= imgH * 0.40) {
-                                    let paraText = "";
-                                    for (const word of paragraph.words) {
-                                        for (const symbol of word.symbols) {
-                                            paraText += symbol.text;
-                                            if (symbol.property && symbol.property.detectedBreak) {
-                                                const bType = symbol.property.detectedBreak.type;
-                                                if (bType === "SPACE" || bType === "SURE_SPACE") paraText += " ";
-                                                if (bType === "LINE_BREAK" || bType === "EOL_SURE_SPACE") paraText += "\n";
-                                            }
+                                    let wText = "";
+                                    let trailingBreak = "";
+                                    for (const symbol of (word.symbols || [])) {
+                                        wText += symbol.text;
+                                        if (symbol.property && symbol.property.detectedBreak) {
+                                            const bType = symbol.property.detectedBreak.type;
+                                            if (bType === "SPACE" || bType === "SURE_SPACE") trailingBreak = " ";
+                                            else if (bType === "LINE_BREAK" || bType === "EOL_SURE_SPACE") trailingBreak = "\n";
                                         }
                                     }
-                                    paraText.split('\n').forEach(l => {
-                                        const cleanL = l.trim();
-                                        if (cleanL && !isJunkPostcardText(cleanL)) {
-                                            candidateLines.push({ text: cleanL, y: pMinY });
-                                        }
+                                    if (!wText.trim() || isJunkPostcardText(wText)) continue;
+                                    leftWords.push({
+                                        text: wText,
+                                        spaceAfter: trailingBreak === " ",
+                                        x: wMinX,
+                                        y: wMinY,
+                                        h: Math.max(8, wMaxY - wMinY)
                                     });
                                 }
+                            }
+                        }
+
+                        // 依 Y 軸將同一行的 word 分組（容許高度一半以內的垂直偏差）
+                        leftWords.sort((a, b) => a.y - b.y || a.x - b.x);
+                        const paraLineGroups = [];
+                        for (const w of leftWords) {
+                            const tol = Math.max(14, Math.round(w.h * 0.6));
+                            let grp = paraLineGroups.find(g => Math.abs(g.y - w.y) <= tol);
+                            if (!grp) {
+                                grp = { y: w.y, words: [] };
+                                paraLineGroups.push(grp);
+                            }
+                            grp.words.push(w);
+                        }
+                        paraLineGroups.sort((a, b) => a.y - b.y);
+                        for (const grp of paraLineGroups) {
+                            grp.words.sort((a, b) => a.x - b.x);
+                            let lineStr = "";
+                            for (let wi = 0; wi < grp.words.length; wi++) {
+                                const cw = grp.words[wi];
+                                lineStr += cw.text;
+                                if (wi < grp.words.length - 1 && cw.spaceAfter) lineStr += " ";
+                            }
+                            const cleanL = lineStr.trim();
+                            if (cleanL && !isJunkPostcardText(cleanL)) {
+                                candidateLines.push({ text: cleanL, y: grp.y });
                             }
                         }
                     }
@@ -4514,7 +4572,7 @@ auth.onAuthStateChanged(function(user) {
                             const cY = (minY + maxY) / 2;
                             const desc = ann.description || '';
                             if (isJunkPostcardText(desc)) return false;
-                            return (cX <= imgW * 0.58 && cY <= imgH * 0.45 && minX <= imgW * 0.55 && minY <= imgH * 0.40);
+                            return (cX <= imgW * 0.655 && cY <= imgH * 0.45 && minX <= imgW * 0.635 && minY <= imgH * 0.40);
                         });
 
                         const lineGroups = [];
@@ -5028,12 +5086,14 @@ auth.onAuthStateChanged(function(user) {
         }
     }
 
-    async function findVisuallySimilarPostcards(imgSrc, prefix) {
+    async function findVisuallySimilarPostcards(imgSrc, prefix, opts = {}) {
         if (!imgSrc || imgSrc === '無圖片' || typeof postcardList === 'undefined' || postcardList.length === 0) return [];
         const targetFp = await getOrComputePoiFingerprint(imgSrc);
         if (!targetFp) return [];
 
         const excludeId = (prefix === 'edit-post' && typeof currentEditingTimeId !== 'undefined') ? currentEditingTimeId : null;
+        const rawType = (opts && opts.expectedType) ? opts.expectedType : (document.getElementById(prefix + '-type')?.value || '');
+        const targetTypeKey = rawType ? toTW(String(rawType)).trim().toLowerCase() : '';
         const countryVal = toTW(document.getElementById(prefix + '-country')?.value || '').trim().toLowerCase();
         const coordsVal = document.getElementById(prefix + '-coords')?.value || '';
         const inputCoordObj = parseLatLonObj(coordsVal);
@@ -5042,6 +5102,7 @@ auth.onAuthStateChanged(function(user) {
         const cache = getPcImgHashCache();
         const uncachedSameRegion = postcardList.filter(pc => {
             if (!pc || pc.discontinued || pc.id === excludeId) return false;
+            if (targetTypeKey && toTW(String(pc.type || '菇')).trim().toLowerCase() !== targetTypeKey) return false;
             if (!pc.image || !pc.image.startsWith('http') || cache[pc.image]) return false;
             if (countryVal) {
                 const pcC = toTW(String(pc.country || '')).trim().toLowerCase();
@@ -5057,6 +5118,7 @@ auth.onAuthStateChanged(function(user) {
         const matches = [];
         for (const pc of postcardList) {
             if (!pc || pc.discontinued || pc.id === excludeId) continue;
+            if (targetTypeKey && toTW(String(pc.type || '菇')).trim().toLowerCase() !== targetTypeKey) continue;
             if (!pc.image || !pc.image.startsWith('http')) continue;
             const pcFp = cache[pc.image];
             if (!pcFp || pcFp.invalid) continue;
@@ -5162,7 +5224,7 @@ auth.onAuthStateChanged(function(user) {
         const fallbackUrl = 'https://lens.google.com/uploadbyurl?url=' + encodeURIComponent(url) + '&q=' + encodeURIComponent(copyText) + '&lns_mode=mu';
 
         // 若未設定 Vision API 金鑰，直接開啟 Google AI 搜尋
-        const apiKey = localStorage.getItem('pikmin_vision_api_key') || '';
+        const apiKey = getEffectiveVisionApiKey();
         if (!apiKey) {
             if (resDiv) {
                 resDiv.style.display = 'block';
@@ -5419,6 +5481,28 @@ auth.onAuthStateChanged(function(user) {
         el.style.display = 'block';
     }
 
+    window.updatePostMoreBadge = function() {
+        const badge = document.getElementById('post-more-badge');
+        if (!badge) return;
+        const fields = [
+            { id: 'post-subname', label: '下行' },
+            { id: 'post-auth', label: '授權' },
+            { id: 'post-note', label: '說明' },
+            { id: 'post-image', label: '網址' }
+        ];
+        const filled = fields.filter(f => {
+            const el = document.getElementById(f.id);
+            return el && el.value && el.value.trim().length > 0;
+        });
+        if (filled.length > 0) {
+            badge.textContent = '已填 ' + filled.length + ' 項';
+            badge.style.display = 'inline-block';
+        } else {
+            badge.textContent = '';
+            badge.style.display = 'none';
+        }
+    };
+
     function resetPostcardAddFormFields() {
         const ids = ['post-country', 'post-city', 'post-district', 'post-name', 'post-subname', 'post-coords', 'post-tag', 'post-image', 'post-auth', 'post-note'];
         ids.forEach(id => {
@@ -5431,6 +5515,9 @@ auth.onAuthStateChanged(function(user) {
         if (cityCand) { cityCand.innerHTML = ''; cityCand.style.display = 'none'; }
         const ocrRes = document.getElementById('post-ocr-result');
         if (ocrRes) { ocrRes.style.display = 'none'; ocrRes.innerHTML = ''; }
+        const moreDet = document.getElementById('post-more-details');
+        if (moreDet) moreDet.open = false;
+        updatePostMoreBadge();
     }
 
     function renderPostcardBatchQueue() {
@@ -5539,10 +5626,14 @@ auth.onAuthStateChanged(function(user) {
         const compressed = opts.preCompressed || await compressImageFile(file, 1024, 0.85);
         if (_pcUploadSeq[prefix] !== seq) return;
 
-        // 1. 上傳前重複預檢（使用既有左上角地標照片指紋）
+        // 1. 上傳前重複預檢（使用既有左上角地標照片指紋，先以像素預判種類，避免不同種類誤判重複）
         if (!opts.skipDupCheck && typeof findVisuallySimilarPostcards === 'function') {
             try {
-                const matches = await findVisuallySimilarPostcards(compressed.dataUrl, prefix);
+                const preDetectedType = (typeof detectPostcardTypeFromRightSide === 'function')
+                    ? await detectPostcardTypeFromRightSide(compressed.dataUrl, '')
+                    : null;
+                if (_pcUploadSeq[prefix] !== seq) return;
+                const matches = await findVisuallySimilarPostcards(compressed.dataUrl, prefix, preDetectedType ? { expectedType: preDetectedType } : {});
                 if (_pcUploadSeq[prefix] !== seq) return;
                 if (matches && matches.length > 0) {
                     const top = matches[0];
@@ -5572,7 +5663,7 @@ auth.onAuthStateChanged(function(user) {
         }
 
         const hasImgbbKey = !!getEffectiveImgbbApiKey();
-        const hasVisionKey = !!(localStorage.getItem('pikmin_vision_api_key') || '').trim();
+        const hasVisionKey = !!getEffectiveVisionApiKey();
         const sizeInfo = compressed.sizeKB ? `（已壓縮 ${compressed.sizeKB} KB）` : '';
 
         setPcUploadStatus(prefix, `
@@ -5600,6 +5691,7 @@ auth.onAuthStateChanged(function(user) {
 
         if (uploadRes && uploadRes.ok) {
             if (imgInput) imgInput.value = uploadRes.url;
+            if (prefix === 'post' && typeof updatePostMoreBadge === 'function') updatePostMoreBadge();
             setBatchStatus('ready');
             const ocrNote = hasVisionKey ? '並已完成辨識' : '（尚未設定 Vision 金鑰，未自動辨識文字）';
             setPcUploadStatus(prefix, `
@@ -5612,6 +5704,7 @@ auth.onAuthStateChanged(function(user) {
                 </div>
             `, 'success');
         } else if (uploadRes && uploadRes.reason === 'NO_KEY') {
+            if (prefix === 'post' && typeof updatePostMoreBadge === 'function') updatePostMoreBadge();
             setBatchStatus('ready');
             setPcUploadStatus(prefix, `
                 <div class="pc-upload-status-row">
@@ -5663,6 +5756,7 @@ auth.onAuthStateChanged(function(user) {
         if (res.ok) {
             const imgInput = document.getElementById(prefix + '-image');
             if (imgInput) imgInput.value = res.url;
+            if (prefix === 'post' && typeof updatePostMoreBadge === 'function') updatePostMoreBadge();
             setPcUploadStatus(prefix, `
                 <div class="pc-upload-status-row">
                     <img class="pc-upload-thumb" src="${pending.compressed.dataUrl}" onclick="openImageLightbox(this.src)">
@@ -6035,10 +6129,10 @@ auth.onAuthStateChanged(function(user) {
             let matchedDup = null;
             let dupReasonText = '';
 
-            // 1. 檢查圖片網址完全相同
+            // 1. 檢查圖片網址完全相同（同種類才判重複）
             if (newImgUrl && newImgUrl !== '無圖片' && newImgUrl.startsWith('http')) {
-                matchedDup = postcardList.find(item => item && !item.discontinued && item.image && item.image.trim() === newImgUrl);
-                if (matchedDup) dupReasonText = '圖片網址與已收藏的明信片完全相同';
+                matchedDup = postcardList.find(item => item && !item.discontinued && toTW(String(item.type || '菇')).trim().toLowerCase() === newTypeKey && item.image && item.image.trim() === newImgUrl);
+                if (matchedDup) dupReasonText = '圖片網址與已收藏的同種類明信片完全相同';
             }
 
             // 2. 檢查「去重音名稱相同」且「同地點（座標 100m 內，或同國家+同城市）」
@@ -6483,6 +6577,13 @@ auth.onAuthStateChanged(function(user) {
             if (authContainer) authContainer.style.display = isSg ? 'none' : 'flex';
             if (nameLabel) nameLabel.textContent = isSg ? '金盆名稱 / 地標名稱' : '名稱 (上行)';
             if (nameInput) nameInput.placeholder = isSg ? '例如：IKEA 新莊店 / 任天堂東京' : '例如：三日月ボートうさぎ';
+            if (prefix === 'post') {
+                const quickBox = document.getElementById('post-quick-upload-box');
+                if (quickBox) quickBox.style.display = isSg ? 'none' : 'flex';
+                const moreDet = document.getElementById('post-more-details');
+                if (moreDet) moreDet.open = isSg;
+                if (typeof updatePostMoreBadge === 'function') updatePostMoreBadge();
+            }
         }
     };
     window.togglePostcardSgDates = function(prefix) {
