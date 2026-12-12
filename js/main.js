@@ -4187,10 +4187,21 @@ auth.onAuthStateChanged(function(user) {
         let stickerWhitePct = 0;
         let vibrantPetalPct = 0;
         let stickerWhiteCount = 0;
+        let flowerRoiNeutralPct = 0;
+        let bgRoiNeutralPct = 0;
+        let pixelAnalyzed = false;
 
+        const srcCandidates = [];
         if (imgSrc) {
+            srcCandidates.push(imgSrc);
+            if (!imgSrc.startsWith('data:') && !imgSrc.startsWith('blob:')) {
+                srcCandidates.push('https://wsrv.nl/?url=' + encodeURIComponent(imgSrc) + '&w=1024&output=png');
+            }
+        }
+        for (const candSrc of srcCandidates) {
+            if (pixelAnalyzed) break;
             try {
-                const img = await loadImageElementWithCors(imgSrc, 4000);
+                const img = await loadImageElementWithCors(candSrc, 4000);
                 if (img) {
                     const w = img.naturalWidth || img.width || 0;
                     const h = img.naturalHeight || img.height || 0;
@@ -4254,6 +4265,27 @@ auth.onAuthStateChanged(function(user) {
                         starYellowPct = (starYellowCount / totalPixels) * 100;
                         stickerWhitePct = (stickerWhiteCount / totalPixels) * 100;
                         vibrantPetalPct = (vibrantPetalCount / totalPixels) * 100;
+
+                        // 花貼紙固定落在右下區 (白/灰花如鬱金香，色彩門檻無法命中)：以「低飽和高亮度」像素比例判斷，並以同圖上方純背景區作基準
+                        const neutralPct = (rx0, ry0, rx1, ry1) => {
+                            const px = Math.round(w * rx0), py = Math.round(h * ry0);
+                            const pw = Math.max(4, Math.round(w * (rx1 - rx0))), ph = Math.max(4, Math.round(h * (ry1 - ry0)));
+                            const c2 = document.createElement('canvas');
+                            c2.width = pw; c2.height = ph;
+                            const x2 = c2.getContext('2d', { willReadFrequently: true });
+                            x2.drawImage(img, px, py, pw, ph, 0, 0, pw, ph);
+                            const dd = x2.getImageData(0, 0, pw, ph).data;
+                            let cnt = 0;
+                            for (let k = 0; k < dd.length; k += 4) {
+                                const mx = Math.max(dd[k], dd[k + 1], dd[k + 2]);
+                                const mn = Math.min(dd[k], dd[k + 1], dd[k + 2]);
+                                if (mx - mn <= 14 && mn >= 222) cnt++;
+                            }
+                            return (cnt / (pw * ph)) * 100;
+                        };
+                        flowerRoiNeutralPct = neutralPct(0.70, 0.52, 0.95, 0.88);
+                        bgRoiNeutralPct = neutralPct(0.67, 0.32, 0.78, 0.50);
+                        pixelAnalyzed = true;
                     }
                 }
             } catch (e) {
@@ -4267,12 +4299,18 @@ auth.onAuthStateChanged(function(user) {
             return '菇';
         }
 
-        // 2. 出現大花朵 (純白貼紙外框 + 鮮豔花瓣) 就是花
-        if ((stickerWhitePct >= 0.8 && (vibrantPetalPct >= 1.5 || stickerWhiteCount >= 400)) || vibrantPetalPct >= 4.5) {
+        // 2. 出現大花朵 (純白貼紙外框 + 鮮豔花瓣，或白/灰花佔滿右下貼紙區) 就是花
+        if (pixelAnalyzed && flowerRoiNeutralPct >= 45 && flowerRoiNeutralPct >= bgRoiNeutralPct * 2.5) {
+            return '花';
+        }
+        if ((stickerWhitePct >= 0.8 && (vibrantPetalPct >= 1.5 || stickerWhiteCount >= 400)) || (vibrantPetalPct >= 4.5 && stickerWhitePct >= 0.2)) {
             return '花';
         }
 
-        // 3. 什麼都沒有就是隱藏
+        // 3. 影像無法取樣 (CORS / 載入失敗) 時不武斷判為隱藏，交由使用者手動選擇
+        if (!pixelAnalyzed) return null;
+
+        // 4. 什麼都沒有就是隱藏
         return '隱藏';
     }
 
