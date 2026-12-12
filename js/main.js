@@ -1348,12 +1348,15 @@ auth.onAuthStateChanged(function(user) {
             const ext = file.name.split('.').pop().toLowerCase();
             let parsedCoords = [];
             
-            if (ext === 'gpx' || ext === 'kml') {
+            if (ext === 'gpx' || ext === 'kml' || ext === 'xml') {
                 const parser = new DOMParser();
                 const doc = parser.parseFromString(content, 'text/xml');
-                const pts = ext === 'gpx' ? doc.querySelectorAll('trkpt') : doc.querySelectorAll('Point');
+                const isGpx = ext === 'gpx' || (ext === 'xml' && doc.querySelector('gpx') !== null);
+                let pts = isGpx ? doc.querySelectorAll('trkpt') : doc.querySelectorAll('Point');
+                if (isGpx && pts.length === 0) pts = doc.querySelectorAll('rtept');
+                if (isGpx && pts.length === 0) pts = doc.querySelectorAll('wpt');
                 pts.forEach(pt => {
-                    if (ext === 'gpx') {
+                    if (isGpx) {
                         const lat = parseFloat(pt.getAttribute('lat'));
                         const lon = parseFloat(pt.getAttribute('lon'));
                         if (!isNaN(lat) && !isNaN(lon)) parsedCoords.push({ lat, lng: lon });
