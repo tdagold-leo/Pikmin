@@ -941,6 +941,7 @@ function refreshWriteAccess() {
             approvalBox.style.display = 'none';
         }
     }
+    if (typeof updateImgbbSyncStatusUI === 'function') updateImgbbSyncStatusUI();
 }
 
 // ---- 審核清單（只有擁有者可以讀取，見 database.rules.json）----
@@ -1830,7 +1831,18 @@ auth.onAuthStateChanged(function(user) {
     function closeModal(id) {
         document.getElementById(id).style.display = 'none';
         if(id === 'claim-modal') currentClaimingId = null;
-        if(id === 'time-modal') currentEditingTimeId = null;
+        if(id === 'time-modal') {
+            currentEditingTimeId = null;
+            const editSt = document.getElementById('edit-post-upload-status');
+            if (editSt) { editSt.style.display = 'none'; editSt.innerHTML = ''; }
+            if (window._pcPendingUpload) delete window._pcPendingUpload['edit-post'];
+        }
+        if(id === 'add-modal') {
+            if (typeof clearPostcardBatchQueue === 'function') clearPostcardBatchQueue(true);
+            const postSt = document.getElementById('post-upload-status');
+            if (postSt) { postSt.style.display = 'none'; postSt.innerHTML = ''; }
+            if (window._pcPendingUpload) delete window._pcPendingUpload['post'];
+        }
     }
 
     let globalTzMap = {
@@ -3474,6 +3486,13 @@ auth.onAuthStateChanged(function(user) {
         if (currentMode === 'goldbasin' || currentMode === 'postcard') updateView();
     });
 
+    // 全域共用 ImgBB API 金鑰（由管理員設定並同步給團員）
+    let cloudImgbbApiKey = '';
+    dbRef('settings/imgbbApiKey').on('value', snap => {
+        cloudImgbbApiKey = typeof snap.val() === 'string' ? snap.val().trim() : '';
+        if (typeof updateImgbbSyncStatusUI === 'function') updateImgbbSyncStatusUI();
+    });
+
     // 純點監聽器
     dbRef('landmarks').on('value', (snapshot) => {
         const cloudData = snapshot.val();
@@ -4062,6 +4081,65 @@ auth.onAuthStateChanged(function(user) {
         const key = document.getElementById('vision-api-key').value.trim();
         localStorage.setItem('pikmin_vision_api_key', key);
     }
+
+    function getEffectiveImgbbApiKey() {
+        const localKey = (localStorage.getItem('pikmin_imgbb_api_key') || '').trim();
+        if (localKey) return localKey;
+        return (typeof cloudImgbbApiKey === 'string' ? cloudImgbbApiKey.trim() : '');
+    }
+
+    function updateImgbbSyncStatusUI() {
+        const statusEl = document.getElementById('imgbb-sync-status');
+        const inputEl = document.getElementById('imgbb-api-key');
+        const localKey = (localStorage.getItem('pikmin_imgbb_api_key') || '').trim();
+        const cloudKey = (typeof cloudImgbbApiKey === 'string' ? cloudImgbbApiKey.trim() : '');
+        const ownerMode = typeof isOwner === 'function' && isOwner();
+
+        // 管理員本機為空但雲端已有金鑰時，自動帶入方便檢視或更新（一般團員不顯示明文）
+        if (ownerMode && inputEl && !inputEl.value && cloudKey && document.activeElement !== inputEl) {
+            inputEl.value = cloudKey;
+        }
+        if (!statusEl) return;
+        if (ownerMode) {
+            if (cloudKey) {
+                statusEl.textContent = '☁️ 已同步至 Firebase，全體團員免填即可直接使用（管理員修改會即時同步）';
+                statusEl.style.color = '#15803d';
+            } else {
+                statusEl.textContent = '⚪ 雲端尚未設定共用金鑰（管理員填入後會自動同步給全體團員）';
+                statusEl.style.color = '#64748b';
+            }
+        } else if (localKey) {
+            statusEl.textContent = '🔑 目前使用您本機填寫的個人 ImgBB 金鑰';
+            statusEl.style.color = '#0369a1';
+        } else if (cloudKey) {
+            statusEl.textContent = '☁️ 已自動套用管理員同步的共用 ImgBB 金鑰（免填即可站內直傳）';
+            statusEl.style.color = '#15803d';
+        } else {
+            statusEl.textContent = '⚪ 尚未設定 ImgBB 金鑰（可等待管理員同步，或自行填入個人金鑰）';
+            statusEl.style.color = '#64748b';
+        }
+    }
+
+    window.saveImgbbApiKey = function() {
+        const el = document.getElementById('imgbb-api-key');
+        const key = el ? el.value.trim() : '';
+        localStorage.setItem('pikmin_imgbb_api_key', key);
+        if (typeof isOwner === 'function' && isOwner()) {
+            const req = key ? dbRef('settings/imgbbApiKey').set(key) : dbRef('settings/imgbbApiKey').remove();
+            req.then(() => {
+                cloudImgbbApiKey = key;
+                updateImgbbSyncStatusUI();
+            }).catch(err => {
+                const statusEl = document.getElementById('imgbb-sync-status');
+                if (statusEl) {
+                    statusEl.textContent = '⚠️ 已存於本機，但雲端同步失敗：' + (err && err.message ? err.message : '權限不足');
+                    statusEl.style.color = '#b45309';
+                }
+            });
+        } else {
+            updateImgbbSyncStatusUI();
+        }
+    };
 
     function saveAutoDeletePref() {
         if (!requireApproved('更改設定')) return;
@@ -5251,11 +5329,388 @@ auth.onAuthStateChanged(function(user) {
         }
     }
 
+    const _pcUploadSeq = { 'post': 0, 'edit-post': 0 };
+    window._pcPendingUpload = {};
+    window._pcBatchQueue = [];
+    window._pcBatchIndex = -1;
+    window._pcBatchAddedCount = 0;
+
+    function readFileAsDataUrl(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('讀取檔案失敗'));
+            reader.readAsDataURL(file);
+        });
+    }
+
+    async function compressImageFile(file, maxWidth = 1024, quality = 0.85) {
+        const rawDataUrl = await readFileAsDataUrl(file);
+        try {
+            const img = await new Promise((resolve, reject) => {
+                const el = new Image();
+                el.onload = () => resolve(el);
+                el.onerror = () => reject(new Error('圖片解碼失敗'));
+                el.src = rawDataUrl;
+            });
+            const origW = img.naturalWidth || img.width || 0;
+            const origH = img.naturalHeight || img.height || 0;
+            if (origW > 0 && origH > 0) {
+                const scale = origW > maxWidth ? (maxWidth / origW) : 1;
+                const w = Math.max(1, Math.round(origW * scale));
+                const h = Math.max(1, Math.round(origH * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, w, h);
+                ctx.drawImage(img, 0, 0, w, h);
+                const jpegUrl = canvas.toDataURL('image/jpeg', quality);
+                const base64 = jpegUrl.split(',')[1] || '';
+                const sizeKB = Math.round((base64.length * 3) / 4 / 1024);
+                return { dataUrl: jpegUrl, base64, width: w, height: h, sizeKB };
+            }
+        } catch (e) {}
+        const fallbackB64 = String(rawDataUrl || '').split(',')[1] || '';
+        return {
+            dataUrl: rawDataUrl,
+            base64: fallbackB64,
+            width: 0,
+            height: 0,
+            sizeKB: Math.round((fallbackB64.length * 3) / 4 / 1024)
+        };
+    }
+
+    async function uploadBase64ToImgbb(base64, fileName) {
+        const apiKey = getEffectiveImgbbApiKey();
+        if (!apiKey) return { ok: false, reason: 'NO_KEY' };
+        const cleanName = String(fileName || 'postcard').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 40) || ('pc_' + Date.now());
+        const fd = new FormData();
+        fd.append('image', base64);
+        fd.append('name', cleanName);
+        try {
+            const resp = await fetch('https://api.imgbb.com/1/upload?key=' + encodeURIComponent(apiKey), {
+                method: 'POST',
+                body: fd
+            });
+            const json = await resp.json();
+            if (json && json.success && json.data && (json.data.url || json.data.display_url)) {
+                return { ok: true, url: json.data.url || json.data.display_url };
+            }
+            const errMsg = (json && json.error && json.error.message) ? json.error.message : ('HTTP ' + resp.status);
+            return { ok: false, reason: errMsg };
+        } catch (err) {
+            return { ok: false, reason: err && err.message ? err.message : '網路連線失敗' };
+        }
+    }
+
+    function setPcUploadStatus(prefix, html, tone = '') {
+        const el = document.getElementById(prefix + '-upload-status');
+        if (!el) return;
+        if (!html) {
+            el.style.display = 'none';
+            el.innerHTML = '';
+            el.className = 'pc-upload-status';
+            return;
+        }
+        el.className = 'pc-upload-status' + (tone ? ' is-' + tone : '');
+        el.innerHTML = html;
+        el.style.display = 'block';
+    }
+
+    function resetPostcardAddFormFields() {
+        const ids = ['post-country', 'post-city', 'post-district', 'post-name', 'post-subname', 'post-coords', 'post-tag', 'post-image', 'post-auth', 'post-note'];
+        ids.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        const tzHint = document.getElementById('post-tz-hint');
+        if (tzHint) tzHint.innerText = '';
+        const cityCand = document.getElementById('post-city-candidates');
+        if (cityCand) { cityCand.innerHTML = ''; cityCand.style.display = 'none'; }
+        const ocrRes = document.getElementById('post-ocr-result');
+        if (ocrRes) { ocrRes.style.display = 'none'; ocrRes.innerHTML = ''; }
+    }
+
+    function renderPostcardBatchQueue() {
+        const bar = document.getElementById('post-batch-queue-bar');
+        if (!bar) return;
+        const q = window._pcBatchQueue || [];
+        if (q.length <= 1) {
+            bar.style.display = 'none';
+            bar.innerHTML = '';
+            return;
+        }
+        const remaining = q.filter(item => item.status === 'pending' || item.status === 'processing' || item.status === 'ready' || item.status === 'dup').length;
+        const curNum = window._pcBatchIndex >= 0 ? (window._pcBatchIndex + 1) : 1;
+        const badgeMap = { pending: '⏳', processing: '🔄', ready: '✏️', dup: '⚠️', done: '✅', skipped: '⏭️' };
+        const thumbsHtml = q.map((item, idx) => {
+            const cls = [
+                'pc-batch-thumb-item',
+                idx === window._pcBatchIndex ? 'is-active' : '',
+                item.status === 'done' ? 'is-done' : '',
+                item.status === 'skipped' ? 'is-skipped' : ''
+            ].filter(Boolean).join(' ');
+            const b = badgeMap[item.status] || '⏳';
+            return `<div class="${cls}" onclick="jumpToBatchPostcard(${idx})" title="第 ${idx + 1} 張：${escapeHtml(item.name || '')}">
+                <img src="${item.previewUrl}" alt="">
+                <span class="pc-batch-thumb-badge">${b}</span>
+            </div>`;
+        }).join('');
+        bar.style.display = 'flex';
+        bar.innerHTML = `
+            <div class="pc-batch-header">
+                <span>📦 批次佇列：第 ${curNum} / ${q.length} 張（剩餘 ${remaining} 張）</span>
+                <div class="pc-batch-header-btns">
+                    <button type="button" class="pc-upload-mini-btn" onclick="skipCurrentBatchPostcard()">⏭️ 跳過</button>
+                    <button type="button" class="pc-upload-mini-btn" onclick="clearPostcardBatchQueue()">✕ 結束</button>
+                </div>
+            </div>
+            <div class="pc-batch-thumbs">${thumbsHtml}</div>
+        `;
+    }
+
+    window.clearPostcardBatchQueue = function(silent = false) {
+        const q = window._pcBatchQueue || [];
+        q.forEach(item => {
+            if (item && item.previewUrl) {
+                try { URL.revokeObjectURL(item.previewUrl); } catch (e) {}
+            }
+        });
+        window._pcBatchQueue = [];
+        window._pcBatchIndex = -1;
+        window._pcBatchAddedCount = 0;
+        if (!silent) renderPostcardBatchQueue();
+        else {
+            const bar = document.getElementById('post-batch-queue-bar');
+            if (bar) { bar.style.display = 'none'; bar.innerHTML = ''; }
+        }
+    };
+
+    async function loadBatchPostcardAt(idx) {
+        const q = window._pcBatchQueue || [];
+        if (idx < 0 || idx >= q.length) return;
+        window._pcBatchIndex = idx;
+        q[idx].status = 'processing';
+        resetPostcardAddFormFields();
+        renderPostcardBatchQueue();
+        await processPostcardImageFile(q[idx].file, 'post', { batchIndex: idx });
+    }
+
+    window.jumpToBatchPostcard = function(idx) {
+        const q = window._pcBatchQueue || [];
+        if (idx < 0 || idx >= q.length) return;
+        if (q[idx].status === 'done') return;
+        loadBatchPostcardAt(idx);
+    };
+
+    window.skipCurrentBatchPostcard = function() {
+        const q = window._pcBatchQueue || [];
+        const cur = window._pcBatchIndex;
+        if (cur >= 0 && cur < q.length) {
+            q[cur].status = 'skipped';
+        }
+        const nextIdx = q.findIndex((it, i) => i > cur && it.status !== 'done' && it.status !== 'skipped');
+        const fallbackIdx = nextIdx !== -1 ? nextIdx : q.findIndex(it => it.status !== 'done' && it.status !== 'skipped');
+        if (fallbackIdx !== -1) {
+            loadBatchPostcardAt(fallbackIdx);
+        } else {
+            const added = window._pcBatchAddedCount || 0;
+            clearPostcardBatchQueue();
+            setPcUploadStatus('post', `✅ 批次佇列已處理完畢（共新增 ${added} 張明信片）`, 'success');
+        }
+    };
+
+    async function processPostcardImageFile(file, prefix, opts = {}) {
+        if (!file) return;
+        const seq = ++_pcUploadSeq[prefix];
+        const imgInput = document.getElementById(prefix + '-image');
+        const ocrDivId = prefix + '-ocr-result';
+        const batchIdx = typeof opts.batchIndex === 'number' ? opts.batchIndex : -1;
+        const setBatchStatus = (st) => {
+            if (prefix === 'post' && batchIdx >= 0 && window._pcBatchQueue[batchIdx]) {
+                window._pcBatchQueue[batchIdx].status = st;
+                renderPostcardBatchQueue();
+            }
+        };
+
+        setPcUploadStatus(prefix, '⏳ 正在壓縮圖片並預檢是否重複…');
+        const compressed = opts.preCompressed || await compressImageFile(file, 1024, 0.85);
+        if (_pcUploadSeq[prefix] !== seq) return;
+
+        // 1. 上傳前重複預檢（使用既有左上角地標照片指紋）
+        if (!opts.skipDupCheck && typeof findVisuallySimilarPostcards === 'function') {
+            try {
+                const matches = await findVisuallySimilarPostcards(compressed.dataUrl, prefix);
+                if (_pcUploadSeq[prefix] !== seq) return;
+                if (matches && matches.length > 0) {
+                    const top = matches[0];
+                    const pc = top.pc;
+                    window._pcPendingUpload[prefix] = { file, compressed, batchIndex: batchIdx };
+                    setBatchStatus('dup');
+                    const locText = [toTW(pc.country || ''), toTW(pc.city || ''), toTW(pc.district || '')].filter(Boolean).join(' · ') || '未填地區';
+                    const safeOldImg = (pc.image && pc.image.startsWith('http')) ? escapeHtml(pc.image) : '';
+                    setPcUploadStatus(prefix, `
+                        <div class="pc-upload-status-row">
+                            <img class="pc-upload-thumb" src="${compressed.dataUrl}" onclick="openImageLightbox(this.src)" title="待上傳圖片">
+                            ${safeOldImg ? `<img class="pc-upload-thumb" src="${safeOldImg}" onclick="openImageLightbox(this.src)" title="資料庫已有圖片">` : ''}
+                            <div style="flex:1; min-width:0;">
+                                <div style="font-weight:800;">⚠️ 上傳前預檢：疑似重複明信片（相似度 ${top.similarity}%）</div>
+                                <div style="font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(pc.name || '未命名')} · ${escapeHtml(locText)}</div>
+                            </div>
+                        </div>
+                        <div class="pc-upload-actions">
+                            ${pc.coords ? `<button type="button" class="pc-upload-mini-btn warn" onclick="applyMatchedPostcardToForm('${pc.id}', '${prefix}')">📥 套用既有資料</button>` : ''}
+                            <button type="button" class="pc-upload-mini-btn primary" onclick="continuePendingPostcardUpload('${prefix}')">⬆️ 仍要上傳＋辨識</button>
+                            ${prefix === 'post' && (window._pcBatchQueue || []).length > 1 ? `<button type="button" class="pc-upload-mini-btn" onclick="skipCurrentBatchPostcard()">⏭️ 跳過這張</button>` : ''}
+                        </div>
+                    `, 'warn');
+                    return;
+                }
+            } catch (e) {}
+        }
+
+        const hasImgbbKey = !!getEffectiveImgbbApiKey();
+        const hasVisionKey = !!(localStorage.getItem('pikmin_vision_api_key') || '').trim();
+        const sizeInfo = compressed.sizeKB ? `（已壓縮 ${compressed.sizeKB} KB）` : '';
+
+        setPcUploadStatus(prefix, `
+            <div class="pc-upload-status-row">
+                <img class="pc-upload-thumb" src="${compressed.dataUrl}" onclick="openImageLightbox(this.src)">
+                <div style="flex:1; min-width:0;">
+                    <div style="font-weight:800;">🔄 ${hasImgbbKey ? '站內上傳 ImgBB' : '略過上傳（未設 ImgBB 金鑰）'}${hasVisionKey ? ' ＋ 同步辨識中…' : '…'}</div>
+                    <div style="font-size:10.5px; opacity:0.85;">${escapeHtml(file.name || '已選圖片')} ${sizeInfo}</div>
+                </div>
+            </div>
+        `);
+
+        // 2. 上傳 ImgBB 與 Vision OCR 並行執行
+        const uploadPromise = hasImgbbKey
+            ? uploadBase64ToImgbb(compressed.base64, file.name)
+            : Promise.resolve({ ok: false, reason: 'NO_KEY' });
+        const ocrPromise = hasVisionKey
+            ? processVisionOcr(ocrDivId, { content: compressed.base64 })
+            : Promise.resolve();
+
+        const [uploadRes] = await Promise.all([uploadPromise, ocrPromise]);
+        if (_pcUploadSeq[prefix] !== seq) return;
+
+        window._pcPendingUpload[prefix] = { file, compressed, batchIndex: batchIdx };
+
+        if (uploadRes && uploadRes.ok) {
+            if (imgInput) imgInput.value = uploadRes.url;
+            setBatchStatus('ready');
+            const ocrNote = hasVisionKey ? '並已完成辨識' : '（尚未設定 Vision 金鑰，未自動辨識文字）';
+            setPcUploadStatus(prefix, `
+                <div class="pc-upload-status-row">
+                    <img class="pc-upload-thumb" src="${compressed.dataUrl}" onclick="openImageLightbox(this.src)">
+                    <div style="flex:1; min-width:0;">
+                        <div style="font-weight:800;">✅ 已上傳至 ImgBB ${ocrNote}</div>
+                        <div style="font-size:10.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(uploadRes.url)}</div>
+                    </div>
+                </div>
+            `, 'success');
+        } else if (uploadRes && uploadRes.reason === 'NO_KEY') {
+            setBatchStatus('ready');
+            setPcUploadStatus(prefix, `
+                <div class="pc-upload-status-row">
+                    <img class="pc-upload-thumb" src="${compressed.dataUrl}" onclick="openImageLightbox(this.src)">
+                    <div style="flex:1; min-width:0;">
+                        <div style="font-weight:800;">⚠️ 尚未設定 ImgBB 金鑰${hasVisionKey ? '（已先完成辨識）' : ''}</div>
+                        <div style="font-size:10.5px;">請至「設定」填寫免費 ImgBB API 金鑰以啟用一鍵直傳，或使用 Meee 備援。</div>
+                    </div>
+                </div>
+                <div class="pc-upload-actions">
+                    <button type="button" class="pc-upload-mini-btn primary" onclick="closeModal('${prefix === 'post' ? 'add-modal' : 'time-modal'}'); switchTab('settings');">⚙️ 前往設定填金鑰</button>
+                    <a class="pc-upload-mini-btn" href="https://meee.com.tw/" target="_blank">🖼️ 改用 Meee 備援 ↗</a>
+                </div>
+            `, 'warn');
+        } else {
+            setBatchStatus('ready');
+            const reasonText = escapeHtml((uploadRes && uploadRes.reason) || '未知錯誤');
+            setPcUploadStatus(prefix, `
+                <div class="pc-upload-status-row">
+                    <img class="pc-upload-thumb" src="${compressed.dataUrl}" onclick="openImageLightbox(this.src)">
+                    <div style="flex:1; min-width:0;">
+                        <div style="font-weight:800;">❌ ImgBB 上傳失敗（${reasonText}）</div>
+                        <div style="font-size:10.5px;">${hasVisionKey ? '已保留辨識結果，可重試上傳或改用 Meee 備援貼上網址。' : '可重試上傳或改用 Meee 備援貼上網址。'}</div>
+                    </div>
+                </div>
+                <div class="pc-upload-actions">
+                    <button type="button" class="pc-upload-mini-btn primary" onclick="retryPendingPostcardUpload('${prefix}')">🔁 重試上傳</button>
+                    <a class="pc-upload-mini-btn" href="https://meee.com.tw/" target="_blank">🖼️ 改用 Meee 備援 ↗</a>
+                </div>
+            `, 'error');
+        }
+    }
+
+    window.continuePendingPostcardUpload = function(prefix) {
+        const pending = window._pcPendingUpload && window._pcPendingUpload[prefix];
+        if (!pending) return;
+        processPostcardImageFile(pending.file, prefix, {
+            skipDupCheck: true,
+            preCompressed: pending.compressed,
+            batchIndex: pending.batchIndex
+        });
+    };
+
+    window.retryPendingPostcardUpload = async function(prefix) {
+        const pending = window._pcPendingUpload && window._pcPendingUpload[prefix];
+        if (!pending || !pending.compressed) return;
+        setPcUploadStatus(prefix, '🔄 重新上傳 ImgBB 中…');
+        const res = await uploadBase64ToImgbb(pending.compressed.base64, pending.file && pending.file.name);
+        if (res.ok) {
+            const imgInput = document.getElementById(prefix + '-image');
+            if (imgInput) imgInput.value = res.url;
+            setPcUploadStatus(prefix, `
+                <div class="pc-upload-status-row">
+                    <img class="pc-upload-thumb" src="${pending.compressed.dataUrl}" onclick="openImageLightbox(this.src)">
+                    <div style="flex:1; min-width:0;">
+                        <div style="font-weight:800;">✅ 重新上傳成功</div>
+                        <div style="font-size:10.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(res.url)}</div>
+                    </div>
+                </div>
+            `, 'success');
+        } else {
+            setPcUploadStatus(prefix, `
+                <div style="font-weight:800;">❌ 重試失敗（${escapeHtml(res.reason || '未知錯誤')}）</div>
+                <div class="pc-upload-actions">
+                    <button type="button" class="pc-upload-mini-btn primary" onclick="retryPendingPostcardUpload('${prefix}')">🔁 再次重試</button>
+                    <a class="pc-upload-mini-btn" href="https://meee.com.tw/" target="_blank">🖼️ 改用 Meee 備援 ↗</a>
+                </div>
+            `, 'error');
+        }
+    };
+
+    window.handlePostcardFilePick = async function(event, prefix) {
+        const files = Array.from((event.target && event.target.files) || []);
+        if (event.target) event.target.value = '';
+        if (files.length === 0) return;
+
+        if (prefix === 'post' && files.length > 1) {
+            clearPostcardBatchQueue(true);
+            window._pcBatchQueue = files.map(f => ({
+                file: f,
+                name: f.name || '',
+                previewUrl: URL.createObjectURL(f),
+                status: 'pending'
+            }));
+            window._pcBatchIndex = 0;
+            window._pcBatchAddedCount = 0;
+            renderPostcardBatchQueue();
+            await loadBatchPostcardAt(0);
+        } else {
+            if (prefix === 'post') clearPostcardBatchQueue();
+            await processPostcardImageFile(files[0], prefix);
+        }
+    };
+
     async function pasteFromClipboard(resultDivId) {
         const resDiv = document.getElementById(resultDivId);
         if (!navigator.clipboard || !navigator.clipboard.read) {
             resDiv.style.display = 'block';
-            resDiv.innerText = '⚠️ 您的瀏覽器不支援從剪貼簿直接讀取圖片。請改用「上傳截圖」按鈕。';
+            resDiv.innerText = '⚠️ 您的瀏覽器不支援從剪貼簿直接讀取圖片。請改用「選圖直傳」按鈕。';
             return;
         }
         try {
@@ -5271,6 +5726,11 @@ auth.onAuthStateChanged(function(user) {
             if (!imageFile) {
                 resDiv.style.display = 'block';
                 resDiv.innerText = '⚠️ 剪貼簿中沒有圖片，請先複製一張圖片再試。';
+                return;
+            }
+            if (resultDivId === 'post-ocr-result' || resultDivId === 'edit-post-ocr-result') {
+                const prefix = resultDivId.startsWith('edit-') ? 'edit-post' : 'post';
+                await processPostcardImageFile(imageFile, prefix);
                 return;
             }
             const reader = new FileReader();
@@ -5317,6 +5777,9 @@ auth.onAuthStateChanged(function(user) {
         
         const savedVisionKey = localStorage.getItem('pikmin_vision_api_key');
         if (savedVisionKey) { document.getElementById('vision-api-key').value = savedVisionKey; }
+        const savedImgbbKey = localStorage.getItem('pikmin_imgbb_api_key');
+        const imgbbKeyEl = document.getElementById('imgbb-api-key');
+        if (savedImgbbKey && imgbbKeyEl) { imgbbKeyEl.value = savedImgbbKey; }
         listenVisionUsage();
         loadAutoDeletePref();
 
@@ -5380,6 +5843,11 @@ auth.onAuthStateChanged(function(user) {
             
             if (targetDivId) {
                 event.preventDefault();
+                if (targetDivId === 'post-ocr-result' || targetDivId === 'edit-post-ocr-result') {
+                    const prefix = targetDivId.startsWith('edit-') ? 'edit-post' : 'post';
+                    await processPostcardImageFile(imageFile, prefix);
+                    return;
+                }
                 const reader = new FileReader();
                 reader.onloadend = async function() {
                     const base64data = reader.result.split(',')[1];
@@ -5682,12 +6150,24 @@ auth.onAuthStateChanged(function(user) {
                 } catch(e) {}
             }
             if (postLastEl) postLastEl.value = '';
-            countryEl.value = ''; if(cityEl) cityEl.value = ''; nameEl.value = ''; coordsEl.value = ''; tagEl.value = ''; imageEl.value = '';
-            const subnameEl = document.getElementById('post-subname'); if (subnameEl) subnameEl.value = '';
-            const authEl = document.getElementById('post-auth'); if(authEl) authEl.value = '';
-            const noteEl = document.getElementById('post-note'); if (noteEl) noteEl.value = '';
-            document.getElementById('post-tz-hint').innerText = '';
-            closeModal('add-modal');
+            resetPostcardAddFormFields();
+            const q = window._pcBatchQueue || [];
+            if (currentMode === 'postcard' && q.length > 1 && window._pcBatchIndex >= 0 && window._pcBatchIndex < q.length) {
+                q[window._pcBatchIndex].status = 'done';
+                window._pcBatchAddedCount = (window._pcBatchAddedCount || 0) + 1;
+                const nextIdx = q.findIndex((it, i) => i > window._pcBatchIndex && it.status !== 'done' && it.status !== 'skipped');
+                const fallbackIdx = nextIdx !== -1 ? nextIdx : q.findIndex(it => it.status !== 'done' && it.status !== 'skipped');
+                if (fallbackIdx !== -1) {
+                    await loadBatchPostcardAt(fallbackIdx);
+                } else {
+                    const totalAdded = window._pcBatchAddedCount;
+                    clearPostcardBatchQueue(true);
+                    closeModal('add-modal');
+                    alert(`✅ 批次新增完成！共新增 ${totalAdded} 張明信片。`);
+                }
+            } else {
+                closeModal('add-modal');
+            }
         } else if (currentMode === 'landmark') {
             const lmType = document.getElementById('lm-type').value.trim();
             const lmSubtype = document.getElementById('lm-subtype').value.trim();
