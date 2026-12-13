@@ -944,6 +944,7 @@ function refreshWriteAccess() {
     if (typeof updateImgbbSyncStatusUI === 'function') updateImgbbSyncStatusUI();
     if (typeof updateCloudinarySyncStatusUI === 'function') updateCloudinarySyncStatusUI();
     if (typeof updateVisionSyncStatusUI === 'function') updateVisionSyncStatusUI();
+    if (typeof repairShortUrlMushroomCoordsOnce === 'function' && typeof dataList !== 'undefined') repairShortUrlMushroomCoordsOnce(dataList);
 }
 
 // ---- 審核清單（只有擁有者可以讀取，見 database.rules.json）----
@@ -1736,15 +1737,29 @@ auth.onAuthStateChanged(function(user) {
     }
 
     function extractCoordsFromAnyText(raw) {
-        const s = String(raw || '').trim();
+        let s = String(raw || '').trim();
         if (!s) return '';
+        try {
+            if (/%[0-9A-Fa-f]{2}/.test(s)) s = decodeURIComponent(s);
+        } catch (e) {}
         // 支援 Google Maps URL 常見座標格式：!3dLAT!4dLNG、@LAT,LNG、q=LAT,LNG、ll=LAT,LNG
         const m3d = s.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/);
         if (m3d) return `${m3d[1]}, ${m3d[2]}`;
         const mAt = s.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);
         if (mAt) return `${mAt[1]}, ${mAt[2]}`;
-        const mQ = s.match(/[?&](?:q|ll|query|destination)=(-?\d{1,2}\.\d+)(?:%2C|,|\s+)(-?\d{1,3}\.\d+)/i);
+        const mQ = s.match(/[?&](?:q|ll|query|destination)=(-?\d{1,2}\.\d+)(?:%2C|,|\s|\+)+(-?\d{1,3}\.\d+)/i);
         if (mQ) return `${mQ[1]}, ${mQ[2]}`;
+        // 支援度分秒格式（例如 24°24'08.2"N 104°18'51.7"W）
+        const mDms = s.match(/(\d{1,2})°(\d{1,2})'(\d{1,2}(?:\.\d+)?)"?\s*([NS])[\s,]+(\d{1,3})°(\d{1,2})'(\d{1,2}(?:\.\d+)?)"?\s*([EW])/i);
+        if (mDms) {
+            let lat = parseFloat(mDms[1]) + parseFloat(mDms[2]) / 60 + parseFloat(mDms[3]) / 3600;
+            if (mDms[4].toUpperCase() === 'S') lat = -lat;
+            let lng = parseFloat(mDms[5]) + parseFloat(mDms[6]) / 60 + parseFloat(mDms[7]) / 3600;
+            if (mDms[8].toUpperCase() === 'W') lng = -lng;
+            if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+                return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+            }
+        }
         // 純經緯度（限定合法範圍避免誤抓一般小數）
         const mPlain = s.match(/(-?\d{1,2}\.\d{3,})(?:[\s,，]+)(-?\d{1,3}\.\d{3,})/);
         if (mPlain) {
@@ -1756,6 +1771,12 @@ auth.onAuthStateChanged(function(user) {
         return '';
     }
 
+    function isUnexpandedMapUrl(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return false;
+        return /^https?:\/\//i.test(s) && !extractCoordsFromAnyText(s);
+    }
+
     function saveMushAutoSubmitPref(checked) {
         localStorage.setItem('pikmin_mush_auto_submit', checked ? 'yes' : 'no');
     }
@@ -1763,6 +1784,7 @@ auth.onAuthStateChanged(function(user) {
     function resetMushDupState() {
         window._mushUpdateTargetId = null;
         window._mushPendingDupChoice = false;
+        window._mushInvalidShortUrl = false;
         const banner = document.getElementById('mush-dup-banner');
         if (banner) { banner.style.display = 'none'; banner.innerHTML = ''; }
     }
@@ -1770,6 +1792,31 @@ auth.onAuthStateChanged(function(user) {
     function checkNearbyDuplicateMushroom(coordsStr) {
         const banner = document.getElementById('mush-dup-banner');
         if (!banner) return;
+        const rawTrim = String(coordsStr || '').trim();
+        if (isUnexpandedMapUrl(rawTrim)) {
+            window._mushUpdateTargetId = null;
+            window._mushPendingDupChoice = false;
+            window._mushInvalidShortUrl = true;
+            banner.style.display = 'flex';
+            banner.style.flexDirection = 'column';
+            banner.style.gap = '6px';
+            banner.style.background = '#fef2f2';
+            banner.style.border = '1.5px solid #ef4444';
+            banner.style.borderRadius = '10px';
+            banner.style.padding = '8px 10px';
+            banner.innerHTML = `
+                <div style="font-size:12px; font-weight:800; color:#b91c1c; line-height:1.45;">
+                    ⛔ 偵測到未展開的地圖短網址，無法直接存為座標！請確認 iOS 捷徑在「展開 URL」前已加上「從輸入取得 URL」，或點下方開啟地圖手動複製經緯度。
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <a href="${escapeHtml(rawTrim)}" target="_blank" rel="noopener" style="flex:1; text-align:center; padding:6px 8px; border-radius:8px; background:#dc2626; color:white; font-size:12px; font-weight:800; text-decoration:none;">🗺️ 開啟此連結查看座標 ↗</a>
+                    <button type="button" onclick="document.getElementById('coords').value=''; resetMushDupState(); updateMushroomAddBtnReady();" style="padding:6px 10px; border-radius:8px; border:1px solid #fca5a5; background:#ffffff; color:#b91c1c; font-size:12px; font-weight:700; cursor:pointer;">清空</button>
+                </div>
+            `;
+            updateMushroomAddBtnReady();
+            return;
+        }
+        window._mushInvalidShortUrl = false;
         const clean = extractCoordsFromAnyText(coordsStr) || normalizeCoords(coordsStr || '');
         const match = String(clean).match(/(-?\d+(?:\.\d+)?)(?:[\s,，]+)(-?\d+(?:\.\d+)?)/);
         if (!match) {
@@ -1980,7 +2027,7 @@ auth.onAuthStateChanged(function(user) {
         const countryEl = document.getElementById('country');
         const cityEl = document.getElementById('city');
         const ready = !!(nameEl && coordsEl && countryEl && cityEl &&
-            nameEl.value.trim() && coordsEl.value.trim() && countryEl.value.trim() && cityEl.value.trim());
+            nameEl.value.trim() && extractCoordsFromAnyText(coordsEl.value) && countryEl.value.trim() && cityEl.value.trim());
         if (ready) {
             if (window._mushUpdateTargetId) {
                 btn.style.background = 'linear-gradient(135deg, #0284c7, #0369a1)';
@@ -3521,6 +3568,36 @@ auth.onAuthStateChanged(function(user) {
 
     // 舊版 mushrooms 轉移腳本已移除，避免刪除到空的時候又從舊資料庫自動恢復
 
+    let _didRepairShortUrlMushCoords = false;
+    function repairShortUrlMushroomCoordsOnce(list) {
+        if (_didRepairShortUrlMushCoords || !Array.isArray(list) || list.length === 0) return;
+        if (!canWriteBackground()) return;
+        const fixMap = {
+            '-P8keL7H40AfzOa2yxr0': { coords: '23.9927520, -104.6744850', country: '墨西哥', city: '杜蘭戈' },
+            '-P8kebbpA88PRhVihOhq': { coords: '31.4169150, -109.8784020', country: '美國', city: 'Bisbee' },
+            '-P8kfKl7iNnKMZnyH4iJ': { coords: '31.4188600, -109.8858690', country: '美國', city: 'Bisbee' },
+            '-P8kgDnCXRFUwxVxirnh': { coords: '31.4359780, -109.8997820', country: '美國', city: 'Bisbee' },
+            '-P8khCiQn49i2cLWQmqs': { coords: '-21.1271360, -49.0174520', country: '巴西', city: 'Catanduva' },
+            '-P8kihuJjG5pVHpbVBFF': { coords: '-21.1206460, -49.0385740', country: '巴西', city: 'Catanduva' },
+            '-P8kjEF3dNJ_MniccLOx': { coords: '-21.1763020, -48.8947460', country: '巴西', city: 'Pindorama' },
+            '-P8kjQN52Ims-Sq9qgHI': { coords: '-21.1923100, -48.8980020', country: '巴西', city: 'Pindorama' },
+            '-P8kjbab_rmvKaFAG93D': { coords: '-21.1902730, -48.9015840', country: '巴西', city: 'Pindorama' },
+            '-P8klr7b6BfoMIC0Oiq0': { coords: '24.4022680, -104.3143680', country: '墨西哥', city: 'Francisco I. Madero' },
+            '-P8kmJ0j658Q4IRKPvoP': { coords: '24.4481350, -104.1123660', country: '墨西哥', city: 'Guadalupe Victoria' }
+        };
+        _didRepairShortUrlMushCoords = true;
+        list.forEach((item) => {
+            const fix = fixMap[item.id];
+            if (!fix) return;
+            const cur = String(item.coords || '').trim();
+            if (!/^https?:\/\//i.test(cur)) return;
+            const updates = { coords: normalizeCoords(fix.coords) };
+            if (!item.country) updates.country = fix.country;
+            if (!item.city) updates.city = fix.city;
+            dbRef('mushrooms_v2/' + item.id).update(updates);
+        });
+    }
+
     let _didMigrateClaimerSlot0 = false;
     function migrateClaimerSlot0Once(list) {
         if (_didMigrateClaimerSlot0 || !Array.isArray(list) || list.length === 0) return;
@@ -3568,6 +3645,7 @@ auth.onAuthStateChanged(function(user) {
             });
         }
         migrateClaimerSlot0Once(dataList);
+        repairShortUrlMushroomCoordsOnce(dataList);
         updateView();
     });
 
@@ -5378,12 +5456,13 @@ auth.onAuthStateChanged(function(user) {
                     if (resultDivId === 'mush-ocr-result') {
                         const autoSubmitEl = document.getElementById('mush-ocr-auto-submit');
                         const coordsNow = document.getElementById('coords')?.value.trim() || '';
+                        const validCoordsNow = extractCoordsFromAnyText(coordsNow);
                         const nameNow = document.getElementById('name')?.value.trim() || '';
-                        if (autoSubmitEl && autoSubmitEl.checked && coordsNow && nameNow && !window._mushPendingDupChoice) {
+                        if (autoSubmitEl && autoSubmitEl.checked && validCoordsNow && nameNow && !window._mushPendingDupChoice && !window._mushInvalidShortUrl) {
                             displayHtml = `<div style="color:#0284c7; font-weight:800; font-size:12px; margin-bottom:2px;">⚡ 資料齊全，即將自動送出...</div>` + displayHtml;
                             setTimeout(() => {
                                 const modal = document.getElementById('add-modal');
-                                if (modal && modal.style.display === 'flex' && currentMode === 'mushroom' && !window._mushPendingDupChoice) {
+                                if (modal && modal.style.display === 'flex' && currentMode === 'mushroom' && !window._mushPendingDupChoice && !window._mushInvalidShortUrl) {
                                     addItem();
                                 }
                             }, 650);
@@ -6644,6 +6723,12 @@ auth.onAuthStateChanged(function(user) {
                 const dVal = document.getElementById('days').value, hVal = document.getElementById('hours').value, mVal = document.getElementById('minutes').value;
 
                 if (!nameEl.value.trim() || !coordsEl.value.trim()) { alert('請填寫名稱與座標欄位！'); return; }
+                const extractedValidCoords = extractCoordsFromAnyText(coordsEl.value);
+                if (!extractedValidCoords) {
+                    alert('⛔ 座標格式不正確（不可為未展開的地圖短網址）！\n\n請確認 iOS 捷徑在「展開 URL」前面已加上「從輸入取得 URL」，或先在 Google Maps 複製經緯度再貼上。');
+                    return;
+                }
+                coordsEl.value = extractedValidCoords;
 
                 const d = parseInt(dVal, 10) || 0, h = parseInt(hVal, 10) || 0, m = parseInt(mVal, 10) || 0;
                 let targetTime = null;
