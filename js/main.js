@@ -943,6 +943,7 @@ function refreshWriteAccess() {
     }
     if (typeof updateImgbbSyncStatusUI === 'function') updateImgbbSyncStatusUI();
     if (typeof updateCloudinarySyncStatusUI === 'function') updateCloudinarySyncStatusUI();
+    if (typeof updateVisionSyncStatusUI === 'function') updateVisionSyncStatusUI();
 }
 
 // ---- 審核清單（只有擁有者可以讀取，見 database.rules.json）----
@@ -3688,6 +3689,15 @@ auth.onAuthStateChanged(function(user) {
         if (typeof updateImgbbSyncStatusUI === 'function') updateImgbbSyncStatusUI();
     });
 
+    // 全域共用 Google Cloud Vision API 金鑰（由管理員設定並同步給已登入審核團員）
+    let cloudVisionApiKey = '';
+    let _visionCloudLoaded = false;
+    dbRef('settings/visionApiKey').on('value', snap => {
+        cloudVisionApiKey = typeof snap.val() === 'string' ? snap.val().trim() : '';
+        _visionCloudLoaded = true;
+        if (typeof updateVisionSyncStatusUI === 'function') updateVisionSyncStatusUI();
+    });
+
     // 全域共用 Cloudinary 圖床設定（由管理員設定並同步給團員，主力圖床）
     let cloudCloudinaryConfig = { cloudName: '', uploadPreset: '' };
     dbRef('settings/cloudinaryConfig').on('value', snap => {
@@ -4293,13 +4303,73 @@ auth.onAuthStateChanged(function(user) {
                 localStorage.setItem('pikmin_vision_api_key', key);
             }
         }
+        if (!key && canWriteBackground() && typeof cloudVisionApiKey === 'string' && cloudVisionApiKey.trim()) {
+            return cloudVisionApiKey.trim();
+        }
         return key;
+    }
+
+    function updateVisionSyncStatusUI() {
+        const statusEl = document.getElementById('vision-sync-status');
+        const inputEl = document.getElementById('vision-api-key');
+        const localKey = (localStorage.getItem('pikmin_vision_api_key') || '').trim();
+        const cloudKey = (typeof cloudVisionApiKey === 'string' ? cloudVisionApiKey.trim() : '');
+        const ownerMode = typeof isOwner === 'function' && isOwner();
+        const approvedMode = typeof canWriteBackground === 'function' && canWriteBackground();
+
+        // 管理員若本機已有舊金鑰且雲端尚未設定，自動同步一次到雲端
+        if (ownerMode && _visionCloudLoaded && localKey && !cloudKey && !window._didAutoPushVisionKey) {
+            window._didAutoPushVisionKey = true;
+            dbRef('settings/visionApiKey').set(localKey).catch(() => {});
+        }
+        if (ownerMode && cloudKey && inputEl && !inputEl.value && document.activeElement !== inputEl) {
+            inputEl.value = cloudKey;
+        }
+        if (!statusEl) return;
+        if (ownerMode) {
+            if (cloudKey) {
+                statusEl.textContent = '☁️ 已同步至 Firebase，已登入審核團員免填即可截圖辨識（管理員修改會即時同步）';
+                statusEl.style.color = '#15803d';
+            } else {
+                statusEl.textContent = '⚪ 雲端尚未設定 Vision API 金鑰';
+                statusEl.style.color = '#64748b';
+            }
+        } else if (localKey) {
+            statusEl.textContent = '🔑 目前使用您本機填寫的個人 Vision API 金鑰';
+            statusEl.style.color = '#0369a1';
+        } else if (cloudKey && approvedMode) {
+            statusEl.textContent = '☁️ 已自動套用管理員同步的 Vision API 金鑰（免填即可截圖辨識）';
+            statusEl.style.color = '#15803d';
+        } else if (cloudKey) {
+            statusEl.textContent = '🔒 登入並通過審核後將自動套用雲端 Vision API 金鑰';
+            statusEl.style.color = '#b45309';
+        } else {
+            statusEl.textContent = '⚪ 尚未設定 Vision API 金鑰';
+            statusEl.style.color = '#64748b';
+        }
     }
 
     function saveVisionApiKey() {
         const el = document.getElementById('vision-api-key');
         const key = el ? el.value.trim() : '';
         localStorage.setItem('pikmin_vision_api_key', key);
+        if (typeof isOwner === 'function' && isOwner()) {
+            const req = key
+                ? dbRef('settings/visionApiKey').set(key)
+                : dbRef('settings/visionApiKey').remove();
+            req.then(() => {
+                cloudVisionApiKey = key;
+                updateVisionSyncStatusUI();
+            }).catch(err => {
+                const statusEl = document.getElementById('vision-sync-status');
+                if (statusEl) {
+                    statusEl.textContent = '⚠️ 已存於本機，但雲端同步失敗：' + (err && err.message ? err.message : '權限不足');
+                    statusEl.style.color = '#b45309';
+                }
+            });
+        } else {
+            updateVisionSyncStatusUI();
+        }
     }
 
     function getEffectiveCloudinaryConfig() {

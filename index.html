@@ -656,7 +656,8 @@
                                     <input type="password" id="vision-api-key" class="input-base" placeholder="AIzaSy..." autocomplete="off" oninput="saveVisionApiKey()" onchange="saveVisionApiKey()">
                                     <button type="button" class="settings-btn settings-btn-icon" onclick="const inp=document.getElementById('vision-api-key'); inp.type=inp.type==='password'?'text':'password';" title="顯示/隱藏金鑰">👁️</button>
                                 </div>
-                                <p class="settings-helper-text">金鑰僅儲存於您的瀏覽器中，不會上傳。</p>
+                                <p class="settings-helper-text">管理員填入後透過 Firebase 自動同步給已登入審核的團員；一般團員免填即可使用截圖辨識。</p>
+                                <div id="vision-sync-status" class="settings-usage-text">讀取雲端設定中...</div>
                                 <div id="vision-usage-display" class="settings-usage-text">讀取中...</div>
                             </div>
                             <div class="input-group settings-input-group-flush" style="margin-top:12px; padding-top:12px; border-top:1px dashed #e2e8f0;">
@@ -2303,8 +2304,8 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     <script src="js/family-data.js?v=202612052116"></script>
-    <script>const APP_VERSION = "2026.12.13.2034";</script>
-    <script src="js/main.js?v=202612132034"></script>
+    <script>const APP_VERSION = "2026.12.13.2047";</script>
+    <script src="js/main.js?v=202612132047"></script>
     <script src="js/autofill.js?v=202612101830"></script>
 </body>
 </html>
