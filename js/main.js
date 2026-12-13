@@ -942,6 +942,7 @@ function refreshWriteAccess() {
         }
     }
     if (typeof updateImgbbSyncStatusUI === 'function') updateImgbbSyncStatusUI();
+    if (typeof updateCloudinarySyncStatusUI === 'function') updateCloudinarySyncStatusUI();
 }
 
 // ---- 審核清單（只有擁有者可以讀取，見 database.rules.json）----
@@ -1880,6 +1881,21 @@ auth.onAuthStateChanged(function(user) {
 
         async function autoDetectCountry(coordsStr, countryInputId, hintId, cityInputId = null, districtInputId = null) {
         if(!coordsStr) return;
+        if (String(coordsStr).includes('，')) {
+            coordsStr = String(coordsStr).replace(/，/g, ',');
+            const coordIdMap = {
+                'country': 'coords',
+                'post-country': 'post-coords',
+                'edit-post-country': 'edit-post-coords',
+                'lm-country': 'lm-coords',
+                'edit-lm-country': 'edit-lm-coords',
+                'edit-mushroom-country': 'edit-coords'
+            };
+            const targetCoordEl = document.getElementById(coordIdMap[countryInputId] || '');
+            if (targetCoordEl && targetCoordEl.value.includes('，')) {
+                targetCoordEl.value = targetCoordEl.value.replace(/，/g, ',');
+            }
+        }
         
                 // 尋找附帶的標籤/名稱字串 (例如 "37.123, 140.456 大藍")
         const tagMatch = coordsStr.match(/(-?\d+(?:\.\d+)?)(?:[\s,，]+)(-?\d+(?:\.\d+)?)\s+(.+)/);
@@ -3493,6 +3509,17 @@ auth.onAuthStateChanged(function(user) {
         if (typeof updateImgbbSyncStatusUI === 'function') updateImgbbSyncStatusUI();
     });
 
+    // 全域共用 Cloudinary 圖床設定（由管理員設定並同步給團員，主力圖床）
+    let cloudCloudinaryConfig = { cloudName: '', uploadPreset: '' };
+    dbRef('settings/cloudinaryConfig').on('value', snap => {
+        const val = snap.val() || {};
+        cloudCloudinaryConfig = {
+            cloudName: typeof val.cloudName === 'string' ? val.cloudName.trim() : '',
+            uploadPreset: typeof val.uploadPreset === 'string' ? val.uploadPreset.trim() : ''
+        };
+        if (typeof updateCloudinarySyncStatusUI === 'function') updateCloudinarySyncStatusUI();
+    });
+
     // 純點監聽器
     dbRef('landmarks').on('value', (snapshot) => {
         const cloudData = snapshot.val();
@@ -4095,6 +4122,79 @@ auth.onAuthStateChanged(function(user) {
         const key = el ? el.value.trim() : '';
         localStorage.setItem('pikmin_vision_api_key', key);
     }
+
+    function getEffectiveCloudinaryConfig() {
+        const localName = (localStorage.getItem('pikmin_cloudinary_cloud_name') || '').trim();
+        const localPreset = (localStorage.getItem('pikmin_cloudinary_upload_preset') || '').trim();
+        if (localName && localPreset) return { cloudName: localName, uploadPreset: localPreset };
+        const cn = (cloudCloudinaryConfig && cloudCloudinaryConfig.cloudName) ? cloudCloudinaryConfig.cloudName.trim() : '';
+        const up = (cloudCloudinaryConfig && cloudCloudinaryConfig.uploadPreset) ? cloudCloudinaryConfig.uploadPreset.trim() : '';
+        if (cn && up) return { cloudName: cn, uploadPreset: up };
+        return null;
+    }
+
+    function updateCloudinarySyncStatusUI() {
+        const statusEl = document.getElementById('cloudinary-sync-status');
+        const cnEl = document.getElementById('cloudinary-cloud-name');
+        const upEl = document.getElementById('cloudinary-upload-preset');
+        const localName = (localStorage.getItem('pikmin_cloudinary_cloud_name') || '').trim();
+        const localPreset = (localStorage.getItem('pikmin_cloudinary_upload_preset') || '').trim();
+        const cnCloud = (cloudCloudinaryConfig && cloudCloudinaryConfig.cloudName) ? cloudCloudinaryConfig.cloudName.trim() : '';
+        const upCloud = (cloudCloudinaryConfig && cloudCloudinaryConfig.uploadPreset) ? cloudCloudinaryConfig.uploadPreset.trim() : '';
+        const hasCloud = !!(cnCloud && upCloud);
+        const ownerMode = typeof isOwner === 'function' && isOwner();
+
+        if (ownerMode && hasCloud) {
+            if (cnEl && !cnEl.value && document.activeElement !== cnEl) cnEl.value = cnCloud;
+            if (upEl && !upEl.value && document.activeElement !== upEl) upEl.value = upCloud;
+        }
+        if (!statusEl) return;
+        if (ownerMode) {
+            if (hasCloud) {
+                statusEl.textContent = '☁️ 已同步至 Firebase，全體團員免填即可直傳 Cloudinary（管理員修改會即時同步）';
+                statusEl.style.color = '#15803d';
+            } else {
+                statusEl.textContent = '⚪ 雲端尚未設定 Cloudinary（請同時填入 Cloud Name 與 Unsigned Upload Preset）';
+                statusEl.style.color = '#64748b';
+            }
+        } else if (localName && localPreset) {
+            statusEl.textContent = '🔑 目前使用您本機填寫的個人 Cloudinary 設定';
+            statusEl.style.color = '#0369a1';
+        } else if (hasCloud) {
+            statusEl.textContent = '☁️ 已自動套用管理員同步的 Cloudinary 全球 CDN 圖床（免填即可直傳）';
+            statusEl.style.color = '#15803d';
+        } else {
+            statusEl.textContent = '⚪ 尚未設定 Cloudinary（未設定時將自動改用 ImgBB 或 Meee 備援）';
+            statusEl.style.color = '#64748b';
+        }
+    }
+
+    window.saveCloudinaryConfig = function() {
+        const cnEl = document.getElementById('cloudinary-cloud-name');
+        const upEl = document.getElementById('cloudinary-upload-preset');
+        const cloudName = cnEl ? cnEl.value.trim() : '';
+        const uploadPreset = upEl ? upEl.value.trim() : '';
+        localStorage.setItem('pikmin_cloudinary_cloud_name', cloudName);
+        localStorage.setItem('pikmin_cloudinary_upload_preset', uploadPreset);
+        if (typeof isOwner === 'function' && isOwner()) {
+            const req = (cloudName && uploadPreset)
+                ? dbRef('settings/cloudinaryConfig').set({ cloudName, uploadPreset })
+                : (!cloudName && !uploadPreset ? dbRef('settings/cloudinaryConfig').remove() : Promise.resolve());
+            req.then(() => {
+                if (cloudName && uploadPreset) cloudCloudinaryConfig = { cloudName, uploadPreset };
+                else if (!cloudName && !uploadPreset) cloudCloudinaryConfig = { cloudName: '', uploadPreset: '' };
+                updateCloudinarySyncStatusUI();
+            }).catch(err => {
+                const statusEl = document.getElementById('cloudinary-sync-status');
+                if (statusEl) {
+                    statusEl.textContent = '⚠️ 已存於本機，但雲端同步失敗：' + (err && err.message ? err.message : '權限不足');
+                    statusEl.style.color = '#b45309';
+                }
+            });
+        } else {
+            updateCloudinarySyncStatusUI();
+        }
+    };
 
     function getEffectiveImgbbApiKey() {
         const localKey = (localStorage.getItem('pikmin_imgbb_api_key') || '').trim();
@@ -5444,6 +5544,48 @@ auth.onAuthStateChanged(function(user) {
         };
     }
 
+    async function uploadImageToCloudinary(dataUrl, fileName) {
+        const cfg = getEffectiveCloudinaryConfig();
+        if (!cfg) return { ok: false, reason: 'NO_KEY' };
+        const fd = new FormData();
+        fd.append('file', dataUrl);
+        fd.append('upload_preset', cfg.uploadPreset);
+        fd.append('folder', 'pikmin_postcards');
+        try {
+            const resp = await fetch('https://api.cloudinary.com/v1_1/' + encodeURIComponent(cfg.cloudName) + '/image/upload', {
+                method: 'POST',
+                body: fd
+            });
+            const json = await resp.json();
+            if (json && json.secure_url) {
+                return { ok: true, url: json.secure_url, host: 'Cloudinary' };
+            }
+            const errMsg = (json && json.error && json.error.message) ? json.error.message : ('HTTP ' + resp.status);
+            return { ok: false, reason: 'Cloudinary: ' + errMsg };
+        } catch (err) {
+            return { ok: false, reason: 'Cloudinary: ' + (err && err.message ? err.message : '網路連線失敗') };
+        }
+    }
+
+    async function uploadPostcardImageAuto(compressed, fileName) {
+        const hasCloud = !!getEffectiveCloudinaryConfig();
+        const hasImgbb = !!getEffectiveImgbbApiKey();
+        if (!hasCloud && !hasImgbb) return { ok: false, reason: 'NO_KEY' };
+
+        let lastErr = '';
+        if (hasCloud) {
+            const cRes = await uploadImageToCloudinary(compressed.dataUrl, fileName);
+            if (cRes.ok) return cRes;
+            lastErr = cRes.reason || 'Cloudinary 上傳失敗';
+        }
+        if (hasImgbb) {
+            const iRes = await uploadBase64ToImgbb(compressed.base64, fileName);
+            if (iRes.ok) return { ok: true, url: iRes.url, host: hasCloud ? 'ImgBB (備援)' : 'ImgBB' };
+            lastErr = lastErr ? (lastErr + '；ImgBB: ' + (iRes.reason || '失敗')) : (iRes.reason || 'ImgBB 上傳失敗');
+        }
+        return { ok: false, reason: lastErr || '上傳失敗' };
+    }
+
     async function uploadBase64ToImgbb(base64, fileName) {
         const apiKey = getEffectiveImgbbApiKey();
         if (!apiKey) return { ok: false, reason: 'NO_KEY' };
@@ -5662,7 +5804,10 @@ auth.onAuthStateChanged(function(user) {
             } catch (e) {}
         }
 
+        const hasCloudCfg = !!getEffectiveCloudinaryConfig();
         const hasImgbbKey = !!getEffectiveImgbbApiKey();
+        const hasAnyHost = hasCloudCfg || hasImgbbKey;
+        const primaryHostLabel = hasCloudCfg ? 'Cloudinary' : 'ImgBB';
         const hasVisionKey = !!getEffectiveVisionApiKey();
         const sizeInfo = compressed.sizeKB ? `（已壓縮 ${compressed.sizeKB} KB）` : '';
 
@@ -5670,15 +5815,15 @@ auth.onAuthStateChanged(function(user) {
             <div class="pc-upload-status-row">
                 <img class="pc-upload-thumb" src="${compressed.dataUrl}" onclick="openImageLightbox(this.src)">
                 <div style="flex:1; min-width:0;">
-                    <div style="font-weight:800;">🔄 ${hasImgbbKey ? '站內上傳 ImgBB' : '略過上傳（未設 ImgBB 金鑰）'}${hasVisionKey ? ' ＋ 同步辨識中…' : '…'}</div>
+                    <div style="font-weight:800;">🔄 ${hasAnyHost ? ('站內上傳 ' + primaryHostLabel) : '略過上傳（未設圖床）'}${hasVisionKey ? ' ＋ 同步辨識中…' : '…'}</div>
                     <div style="font-size:10.5px; opacity:0.85;">${escapeHtml(file.name || '已選圖片')} ${sizeInfo}</div>
                 </div>
             </div>
         `);
 
-        // 2. 上傳 ImgBB 與 Vision OCR 並行執行
-        const uploadPromise = hasImgbbKey
-            ? uploadBase64ToImgbb(compressed.base64, file.name)
+        // 2. 上傳圖床 (Cloudinary 主力 / ImgBB 備援) 與 Vision OCR 並行執行
+        const uploadPromise = hasAnyHost
+            ? uploadPostcardImageAuto(compressed, file.name)
             : Promise.resolve({ ok: false, reason: 'NO_KEY' });
         const ocrPromise = hasVisionKey
             ? processVisionOcr(ocrDivId, { content: compressed.base64 })
@@ -5693,12 +5838,13 @@ auth.onAuthStateChanged(function(user) {
             if (imgInput) imgInput.value = uploadRes.url;
             if (prefix === 'post' && typeof updatePostMoreBadge === 'function') updatePostMoreBadge();
             setBatchStatus('ready');
+            const hostName = escapeHtml(uploadRes.host || primaryHostLabel);
             const ocrNote = hasVisionKey ? '並已完成辨識' : '（尚未設定 Vision 金鑰，未自動辨識文字）';
             setPcUploadStatus(prefix, `
                 <div class="pc-upload-status-row">
                     <img class="pc-upload-thumb" src="${compressed.dataUrl}" onclick="openImageLightbox(this.src)">
                     <div style="flex:1; min-width:0;">
-                        <div style="font-weight:800;">✅ 已上傳至 ImgBB ${ocrNote}</div>
+                        <div style="font-weight:800;">✅ 已上傳至 ${hostName} ${ocrNote}</div>
                         <div style="font-size:10.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(uploadRes.url)}</div>
                     </div>
                 </div>
@@ -5710,12 +5856,12 @@ auth.onAuthStateChanged(function(user) {
                 <div class="pc-upload-status-row">
                     <img class="pc-upload-thumb" src="${compressed.dataUrl}" onclick="openImageLightbox(this.src)">
                     <div style="flex:1; min-width:0;">
-                        <div style="font-weight:800;">⚠️ 尚未設定 ImgBB 金鑰${hasVisionKey ? '（已先完成辨識）' : ''}</div>
-                        <div style="font-size:10.5px;">請至「設定」填寫免費 ImgBB API 金鑰以啟用一鍵直傳，或使用 Meee 備援。</div>
+                        <div style="font-weight:800;">⚠️ 尚未設定站內圖床${hasVisionKey ? '（已先完成辨識）' : ''}</div>
+                        <div style="font-size:10.5px;">請至「設定」填寫 Cloudinary（推薦）或 ImgBB 以啟用一鍵直傳，或使用 Meee 備援。</div>
                     </div>
                 </div>
                 <div class="pc-upload-actions">
-                    <button type="button" class="pc-upload-mini-btn primary" onclick="closeModal('${prefix === 'post' ? 'add-modal' : 'time-modal'}'); switchTab('settings');">⚙️ 前往設定填金鑰</button>
+                    <button type="button" class="pc-upload-mini-btn primary" onclick="closeModal('${prefix === 'post' ? 'add-modal' : 'time-modal'}'); switchTab('settings');">⚙️ 前往設定</button>
                     <a class="pc-upload-mini-btn" href="https://meee.com.tw/" target="_blank">🖼️ 改用 Meee 備援 ↗</a>
                 </div>
             `, 'warn');
@@ -5726,7 +5872,7 @@ auth.onAuthStateChanged(function(user) {
                 <div class="pc-upload-status-row">
                     <img class="pc-upload-thumb" src="${compressed.dataUrl}" onclick="openImageLightbox(this.src)">
                     <div style="flex:1; min-width:0;">
-                        <div style="font-weight:800;">❌ ImgBB 上傳失敗（${reasonText}）</div>
+                        <div style="font-weight:800;">❌ 圖床上傳失敗（${reasonText}）</div>
                         <div style="font-size:10.5px;">${hasVisionKey ? '已保留辨識結果，可重試上傳或改用 Meee 備援貼上網址。' : '可重試上傳或改用 Meee 備援貼上網址。'}</div>
                     </div>
                 </div>
@@ -5751,8 +5897,8 @@ auth.onAuthStateChanged(function(user) {
     window.retryPendingPostcardUpload = async function(prefix) {
         const pending = window._pcPendingUpload && window._pcPendingUpload[prefix];
         if (!pending || !pending.compressed) return;
-        setPcUploadStatus(prefix, '🔄 重新上傳 ImgBB 中…');
-        const res = await uploadBase64ToImgbb(pending.compressed.base64, pending.file && pending.file.name);
+        setPcUploadStatus(prefix, '🔄 重新上傳圖床中…');
+        const res = await uploadPostcardImageAuto(pending.compressed, pending.file && pending.file.name);
         if (res.ok) {
             const imgInput = document.getElementById(prefix + '-image');
             if (imgInput) imgInput.value = res.url;
@@ -5761,7 +5907,7 @@ auth.onAuthStateChanged(function(user) {
                 <div class="pc-upload-status-row">
                     <img class="pc-upload-thumb" src="${pending.compressed.dataUrl}" onclick="openImageLightbox(this.src)">
                     <div style="flex:1; min-width:0;">
-                        <div style="font-weight:800;">✅ 重新上傳成功</div>
+                        <div style="font-weight:800;">✅ 重新上傳成功（${escapeHtml(res.host || '圖床')}）</div>
                         <div style="font-size:10.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(res.url)}</div>
                     </div>
                 </div>
@@ -5874,6 +6020,12 @@ auth.onAuthStateChanged(function(user) {
         const savedImgbbKey = localStorage.getItem('pikmin_imgbb_api_key');
         const imgbbKeyEl = document.getElementById('imgbb-api-key');
         if (savedImgbbKey && imgbbKeyEl) { imgbbKeyEl.value = savedImgbbKey; }
+        const savedCn = localStorage.getItem('pikmin_cloudinary_cloud_name');
+        const savedUp = localStorage.getItem('pikmin_cloudinary_upload_preset');
+        const cnEl = document.getElementById('cloudinary-cloud-name');
+        const upEl = document.getElementById('cloudinary-upload-preset');
+        if (savedCn && cnEl) cnEl.value = savedCn;
+        if (savedUp && upEl) upEl.value = savedUp;
         listenVisionUsage();
         loadAutoDeletePref();
 
@@ -6795,7 +6947,7 @@ auth.onAuthStateChanged(function(user) {
 
     function normalizeCoords(str) {
         if (!str) return '';
-        let s = String(str).trim();
+        let s = String(str).replace(/，/g, ',').trim();
         // 1. 偵測有無逗號
         if (!s.includes(',')) {
             // 2. 無逗號：將兩個數字之間的空白替換為逗號
@@ -6805,6 +6957,21 @@ auth.onAuthStateChanged(function(user) {
         s = s.replace(/\s+/g, '').replace(/,+/g, ',').replace(/^,|,$/g, '');
         return s;
     }
+
+    // 所有座標輸入框輸入或貼上全形逗號「，」時即時自動轉成半形「,」
+    const COORD_INPUT_IDS = new Set(['coords', 'post-coords', 'edit-post-coords', 'lm-coords', 'edit-lm-coords', 'edit-coords', 'so-coords']);
+    document.addEventListener('input', (e) => {
+        const el = e.target;
+        if (!el || !COORD_INPUT_IDS.has(el.id)) return;
+        if (typeof el.value === 'string' && el.value.includes('，')) {
+            const start = el.selectionStart;
+            const end = el.selectionEnd;
+            el.value = el.value.replace(/，/g, ',');
+            if (typeof start === 'number' && typeof end === 'number') {
+                try { el.setSelectionRange(start, end); } catch (err) {}
+            }
+        }
+    });
 
     // 一鍵複製群組內所有座標（每行一筆，格式同 copyCoords）
     function copyGroupCoords(mainAct, subAct, e) {

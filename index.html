@@ -661,16 +661,31 @@
                             </div>
                             <div class="input-group settings-input-group-flush" style="margin-top:12px; padding-top:12px; border-top:1px dashed #e2e8f0;">
                                 <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
-                                    <label class="settings-field-label" for="imgbb-api-key" style="margin:0;">ImgBB 圖床 API 金鑰（站內直傳用）</label>
-                                    <a href="https://api.imgbb.com/" target="_blank" style="font-size:11px; color:#0284c7; font-weight:700; text-decoration:none;">免費申請 ↗</a>
+                                    <label class="settings-field-label" for="cloudinary-cloud-name" style="margin:0;">☁️ Cloudinary 圖床（主力・全球 CDN）</label>
+                                    <a href="https://cloudinary.com/" target="_blank" style="font-size:11px; color:#0284c7; font-weight:700; text-decoration:none;">免費註冊 ↗</a>
                                 </div>
-                                <div class="settings-inline-row">
-                                    <input type="password" id="imgbb-api-key" class="input-base" placeholder="貼上 ImgBB API Key（管理員填入將自動同步給團員）" autocomplete="off" oninput="saveImgbbApiKey()" onchange="saveImgbbApiKey()">
-                                    <button type="button" class="settings-btn settings-btn-icon" onclick="const inp=document.getElementById('imgbb-api-key'); inp.type=inp.type==='password'?'text':'password';" title="顯示/隱藏金鑰">👁️</button>
+                                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                    <input type="text" id="cloudinary-cloud-name" class="input-base" style="flex:1; min-width:120px;" placeholder="Cloud Name（例：dxxxxx）" autocomplete="off" oninput="saveCloudinaryConfig()" onchange="saveCloudinaryConfig()">
+                                    <input type="text" id="cloudinary-upload-preset" class="input-base" style="flex:1; min-width:130px;" placeholder="Unsigned Upload Preset" autocomplete="off" oninput="saveCloudinaryConfig()" onchange="saveCloudinaryConfig()">
                                 </div>
-                                <p class="settings-helper-text">管理員填入後會透過 Firebase 自動同步給團員使用；一般團員免填即可直傳（若填寫則優先使用個人金鑰）。</p>
-                                <div id="imgbb-sync-status" class="settings-usage-text">讀取雲端設定中...</div>
+                                <p class="settings-helper-text">管理員填入後透過 Firebase 自動同步給團員；一般團員免填即可站內直傳（免綁卡、25 GB 免費額度）。</p>
+                                <div id="cloudinary-sync-status" class="settings-usage-text">讀取雲端設定中...</div>
                             </div>
+                            <details style="margin-top:10px; padding-top:8px; border-top:1px dashed #e2e8f0;">
+                                <summary style="font-size:11.5px; font-weight:700; color:#64748b; cursor:pointer; user-select:none;">▸ 備援圖床設定（ImgBB API 金鑰，選填）</summary>
+                                <div class="input-group settings-input-group-flush" style="margin-top:8px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+                                        <label class="settings-field-label" for="imgbb-api-key" style="margin:0;">ImgBB 圖床 API 金鑰（備援用）</label>
+                                        <a href="https://api.imgbb.com/" target="_blank" style="font-size:11px; color:#0284c7; font-weight:700; text-decoration:none;">免費申請 ↗</a>
+                                    </div>
+                                    <div class="settings-inline-row">
+                                        <input type="password" id="imgbb-api-key" class="input-base" placeholder="貼上 ImgBB API Key（管理員填入將自動同步給團員）" autocomplete="off" oninput="saveImgbbApiKey()" onchange="saveImgbbApiKey()">
+                                        <button type="button" class="settings-btn settings-btn-icon" onclick="const inp=document.getElementById('imgbb-api-key'); inp.type=inp.type==='password'?'text':'password';" title="顯示/隱藏金鑰">👁️</button>
+                                    </div>
+                                    <p class="settings-helper-text">未設定 Cloudinary 或 Cloudinary 失敗時會自動改用 ImgBB 備援。</p>
+                                    <div id="imgbb-sync-status" class="settings-usage-text">讀取雲端設定中...</div>
+                                </div>
+                            </details>
                         </div>
                     </div>
                 </div>
@@ -2265,8 +2280,8 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     <script src="js/family-data.js?v=202612052116"></script>
-    <script>const APP_VERSION = "2026.12.13.0430";</script>
-    <script src="js/main.js?v=202612130430"></script>
+    <script>const APP_VERSION = "2026.12.13.1819";</script>
+    <script src="js/main.js?v=202612131819"></script>
     <script src="js/autofill.js?v=202612101830"></script>
 </body>
 </html>
