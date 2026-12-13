@@ -6424,18 +6424,32 @@ auth.onAuthStateChanged(function(user) {
             const rawCoordsParam = urlParams.get('coords') || urlParams.get('url') || urlParams.get('q') || '';
             if (actionParam === 'add' || rawCoordsParam) {
                 const extracted = extractCoordsFromAnyText(rawCoordsParam);
+                const prefillVal = extracted || rawCoordsParam;
                 switchTab('mushroom');
                 // 清除網址參數，避免重新整理重複觸發
                 if (window.history && window.history.replaceState) {
                     window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
                 }
-                setTimeout(() => {
-                    openAddModal(extracted || rawCoordsParam);
-                    if (extracted) {
-                        // 等 Firebase 載入完成後再複查一次附近重複巨菇
-                        setTimeout(() => checkNearbyDuplicateMushroom(extracted), 1200);
+                // 等待 Firebase Auth 登入狀態與審核狀態確認完成後再自動彈出新增視窗，避免剛開頁就被 requireApproved 誤判未登入
+                let waitAttempts = 0;
+                const waitAuthAndOpen = () => {
+                    waitAttempts++;
+                    if (canWriteBackground()) {
+                        openAddModal(prefillVal);
+                        if (extracted) {
+                            setTimeout(() => checkNearbyDuplicateMushroom(extracted), 1200);
+                        }
+                        return;
                     }
-                }, 350);
+                    // 若 Auth 已就緒但確實未登入（例如首次在 Chrome 開啟），等待使用者登入後不直接彈錯誤窗；若仍在讀取就繼續等（最多 8 秒）
+                    if (isAuthReady && !currentAuthUser && waitAttempts >= 10) {
+                        return;
+                    }
+                    if (waitAttempts < 40) {
+                        setTimeout(waitAuthAndOpen, 200);
+                    }
+                };
+                setTimeout(waitAuthAndOpen, 200);
             }
         } catch (e) {}
     });
