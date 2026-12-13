@@ -1288,6 +1288,42 @@
             
             <div id="form-mushroom" style="display:none; flex-direction:column; gap:10px;">
 
+                <!-- 快速填入區：座標 + 截圖辨識（置頂縮短操作動線） -->
+                <div class="mush-form-field">
+                    <label class="mush-label">📍 座標</label>
+                    <div class="mush-coords-row">
+                        <input type="text" id="coords" class="input-base mush-input" placeholder="貼上或輸入經緯度座標"
+                            onblur="autoDetectCountry(this.value, 'country', 'tz-hint', 'city'); checkNearbyDuplicateMushroom(this.value)"
+                            oninput="clearTimeout(window._mushroomGeoTimer); window._mushroomGeoTimer = setTimeout(() => { autoDetectCountry(this.value, 'country', 'tz-hint', 'city'); checkNearbyDuplicateMushroom(this.value); }, 900)">
+                        <button type="button" class="mush-paste-btn"
+                            onclick="pasteMushroomCoords()">
+                            📋 貼上
+                        </button>
+                    </div>
+                </div>
+                <div id="mush-dup-banner" style="display:none;"></div>
+
+                <!-- 截圖辨識 -->
+                <div class="mush-ocr-row" style="flex-direction:column; gap:6px;">
+                    <input type="file" id="mush-ocr-file" accept="image/*" style="display:none;" onchange="handleVisionOcrUpload(event, 'mush-ocr-result')">
+                    <div style="display:flex; gap:6px; width:100%;">
+                        <button type="button" onclick="document.getElementById('mush-ocr-file').click()"
+                            style="flex:1; padding:12px 10px; border-radius:12px; background:linear-gradient(135deg,#7c3aed,#6d28d9); color:white; border:none; font-size:14.5px; font-weight:bold; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 4px 14px rgba(109,40,217,0.3); letter-spacing:0.3px;">
+                            📸 上傳截圖辨識
+                        </button>
+                        <button type="button" class="mush-ocr-btn mush-ocr-paste" onclick="pasteFromClipboard('mush-ocr-result')"
+                            style="padding:12px 12px; border-radius:12px; background:#f5f3ff; color:#6d28d9; border:1.5px solid #c4b5fd; font-size:13px; font-weight:800; cursor:pointer; white-space:nowrap;"
+                            title="直接從剪貼簿貼上截圖辨識">
+                            📋 貼圖
+                        </button>
+                    </div>
+                    <label style="display:flex; align-items:center; gap:6px; font-size:11.5px; color:#475569; font-weight:700; cursor:pointer; user-select:none; padding:0 2px;">
+                        <input type="checkbox" id="mush-ocr-auto-submit" onchange="saveMushAutoSubmitPref(this.checked)" style="width:14px; height:14px; accent-color:#16a34a; cursor:pointer;">
+                        <span>⚡ 辨識完成且座標已填時自動送出</span>
+                    </label>
+                </div>
+                <div id="mush-ocr-result" class="mush-ocr-result"></div>
+
                 <!-- 認領人 + 分類 -->
                 <div class="mush-form-row">
                     <div class="mush-form-field">
@@ -1300,20 +1336,6 @@
                             <option value="巨菇">🍄 巨菇</option>
                             <option value="元素菇">🌿 元素菇</option>
                         </select>
-                    </div>
-                </div>
-
-                <!-- 座標 -->
-                <div class="mush-form-field">
-                    <label class="mush-label">📍 座標</label>
-                    <div class="mush-coords-row">
-                        <input type="text" id="coords" class="input-base mush-input" placeholder="貼上或輸入經緯度座標"
-                            onblur="autoDetectCountry(this.value, 'country', 'tz-hint', 'city')"
-                            oninput="clearTimeout(window._mushroomGeoTimer); window._mushroomGeoTimer = setTimeout(() => autoDetectCountry(this.value, 'country', 'tz-hint', 'city'), 1200)">
-                        <button type="button" class="mush-paste-btn"
-                            onclick="navigator.clipboard.readText().then(t => { document.getElementById('coords').value = t.trim(); autoDetectCountry(t.trim(), 'country', 'tz-hint', 'city'); }).catch(() => alert('無法讀取剪貼簿，請手動貼上'))">
-                            📋 貼上
-                        </button>
                     </div>
                 </div>
 
@@ -1362,19 +1384,6 @@
                         </div>
                     </div>
                 </div>
-
-                <!-- 截圖辨識 -->
-                <div class="mush-ocr-row" style="flex-direction:column; gap:6px;">
-                    <input type="file" id="mush-ocr-file" accept="image/*" style="display:none;" onchange="handleVisionOcrUpload(event, 'mush-ocr-result')">
-                    <button type="button" onclick="document.getElementById('mush-ocr-file').click()"
-                        style="width:100%; padding:14px 12px; border-radius:12px; background:linear-gradient(135deg,#7c3aed,#6d28d9); color:white; border:none; font-size:15px; font-weight:bold; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 4px 14px rgba(109,40,217,0.35); letter-spacing:0.5px;">
-                        📸 上傳皮克敏截圖辨識
-                    </button>
-                    <button type="button" class="mush-ocr-btn mush-ocr-paste" onclick="pasteFromClipboard('mush-ocr-result')" style="display:none;">
-                        📋 貼上圖片
-                    </button>
-                </div>
-                <div id="mush-ocr-result" class="mush-ocr-result"></div>
             </div>
 
             <style>#form-postcard.sg-batch-on .sg-batch-hide{display:none !important;} #add-modal:has(#form-postcard.sg-batch-on) #add-submit-btn{display:none !important;}</style>
@@ -2294,8 +2303,8 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     <script src="js/family-data.js?v=202612052116"></script>
-    <script>const APP_VERSION = "2026.12.13.1937";</script>
-    <script src="js/main.js?v=202612131937"></script>
+    <script>const APP_VERSION = "2026.12.13.2021";</script>
+    <script src="js/main.js?v=202612132021"></script>
     <script src="js/autofill.js?v=202612101830"></script>
 </body>
 </html>

@@ -1734,7 +1734,153 @@ auth.onAuthStateChanged(function(user) {
         setTimeout(waitAndGo, 200);
     }
 
-    function openAddModal() {
+    function extractCoordsFromAnyText(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return '';
+        // 支援 Google Maps URL 常見座標格式：!3dLAT!4dLNG、@LAT,LNG、q=LAT,LNG、ll=LAT,LNG
+        const m3d = s.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/);
+        if (m3d) return `${m3d[1]}, ${m3d[2]}`;
+        const mAt = s.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);
+        if (mAt) return `${mAt[1]}, ${mAt[2]}`;
+        const mQ = s.match(/[?&](?:q|ll|query|destination)=(-?\d{1,2}\.\d+)(?:%2C|,|\s+)(-?\d{1,3}\.\d+)/i);
+        if (mQ) return `${mQ[1]}, ${mQ[2]}`;
+        // 純經緯度（限定合法範圍避免誤抓一般小數）
+        const mPlain = s.match(/(-?\d{1,2}\.\d{3,})(?:[\s,，]+)(-?\d{1,3}\.\d{3,})/);
+        if (mPlain) {
+            const lat = parseFloat(mPlain[1]), lng = parseFloat(mPlain[2]);
+            if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+                return `${mPlain[1]}, ${mPlain[2]}`;
+            }
+        }
+        return '';
+    }
+
+    function saveMushAutoSubmitPref(checked) {
+        localStorage.setItem('pikmin_mush_auto_submit', checked ? 'yes' : 'no');
+    }
+
+    function resetMushDupState() {
+        window._mushUpdateTargetId = null;
+        window._mushPendingDupChoice = false;
+        const banner = document.getElementById('mush-dup-banner');
+        if (banner) { banner.style.display = 'none'; banner.innerHTML = ''; }
+    }
+
+    function checkNearbyDuplicateMushroom(coordsStr) {
+        const banner = document.getElementById('mush-dup-banner');
+        if (!banner) return;
+        const clean = extractCoordsFromAnyText(coordsStr) || normalizeCoords(coordsStr || '');
+        const match = String(clean).match(/(-?\d+(?:\.\d+)?)(?:[\s,，]+)(-?\d+(?:\.\d+)?)/);
+        if (!match) {
+            resetMushDupState();
+            updateMushroomAddBtnReady();
+            return;
+        }
+        const lat = parseFloat(match[1]), lon = parseFloat(match[2]);
+        let bestDup = null;
+        let bestDistM = Infinity;
+        (dataList || []).forEach(item => {
+            if (!item || !item.coords) return;
+            const im = String(item.coords).match(/(-?\d+(?:\.\d+)?)(?:[\s,，]+)(-?\d+(?:\.\d+)?)/);
+            if (!im) return;
+            const distKm = getDistanceFromLatLonInKm(lat, lon, parseFloat(im[1]), parseFloat(im[2]));
+            const distM = Math.round(distKm * 1000);
+            if (distM <= 100 && distM < bestDistM) {
+                bestDistM = distM;
+                bestDup = item;
+            }
+        });
+
+        if (!bestDup) {
+            resetMushDupState();
+            updateMushroomAddBtnReady();
+            return;
+        }
+
+        if (window._mushUpdateTargetId === bestDup.id) {
+            // 已處於更新此筆模式
+            return;
+        }
+
+        window._mushPendingDupChoice = true;
+        const snStr = bestDup.sn ? `#${String(bestDup.sn).padStart(2, '0')} ` : '';
+        const userStr = bestDup.user ? `認領：${escapeHtml(bestDup.user)}` : '待認領';
+        banner.style.display = 'flex';
+        banner.style.flexDirection = 'column';
+        banner.style.gap = '6px';
+        banner.style.background = '#fffbeb';
+        banner.style.border = '1.5px solid #f59e0b';
+        banner.style.borderRadius = '10px';
+        banner.style.padding = '8px 10px';
+        banner.innerHTML = `
+            <div style="font-size:12px; font-weight:800; color:#92400e; line-height:1.4;">
+                ⚠️ 附近 ${bestDistM}m 已有巨菇：${snStr}${escapeHtml(bestDup.name || '未命名')}（${userStr}）
+            </div>
+            <div style="display:flex; gap:6px;">
+                <button type="button" onclick="switchMushAddToUpdateMode('${bestDup.id}')" style="flex:1; padding:6px 8px; border-radius:8px; border:none; background:#0284c7; color:white; font-size:12px; font-weight:800; cursor:pointer;">🔄 改為更新此筆</button>
+                <button type="button" onclick="dismissMushDupWarning()" style="padding:6px 10px; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#475569; font-size:12px; font-weight:700; cursor:pointer;">忽略</button>
+            </div>
+        `;
+    }
+
+    function switchMushAddToUpdateMode(id) {
+        const dup = (dataList || []).find(i => i.id === id);
+        if (!dup) return;
+        window._mushUpdateTargetId = dup.id;
+        window._mushPendingDupChoice = false;
+        const nameEl = document.getElementById('name');
+        const countryEl = document.getElementById('country');
+        const cityEl = document.getElementById('city');
+        const tagEl = document.getElementById('tag');
+        const userEl = document.getElementById('user');
+        if (nameEl && !nameEl.value.trim() && dup.name) nameEl.value = dup.name;
+        if (countryEl && !countryEl.value.trim() && dup.country) countryEl.value = dup.country;
+        if (cityEl && !cityEl.value.trim() && dup.city) cityEl.value = dup.city;
+        if (tagEl && !tagEl.value.trim() && dup.tag) tagEl.value = dup.tag;
+        if (userEl && !userEl.value.trim() && dup.user) userEl.value = dup.user;
+
+        const banner = document.getElementById('mush-dup-banner');
+        if (banner) {
+            const snStr = dup.sn ? `#${String(dup.sn).padStart(2, '0')} ` : '';
+            banner.style.background = '#e0f2fe';
+            banner.style.border = '1.5px solid #0284c7';
+            banner.innerHTML = `
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span style="font-size:12px; font-weight:800; color:#0369a1;">🔄 更新模式：將直接覆蓋 ${snStr}${escapeHtml(dup.name || '未命名')}</span>
+                    <button type="button" onclick="cancelMushUpdateMode()" style="padding:3px 8px; border-radius:6px; border:1px solid #7dd3fc; background:#ffffff; color:#0369a1; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap;">改回新增</button>
+                </div>
+            `;
+        }
+        updateMushroomAddBtnReady();
+    }
+
+    function dismissMushDupWarning() {
+        window._mushPendingDupChoice = false;
+        const banner = document.getElementById('mush-dup-banner');
+        if (banner) { banner.style.display = 'none'; banner.innerHTML = ''; }
+    }
+
+    function cancelMushUpdateMode() {
+        resetMushDupState();
+        updateMushroomAddBtnReady();
+    }
+
+    async function pasteMushroomCoords() {
+        try {
+            const raw = await navigator.clipboard.readText();
+            const extracted = extractCoordsFromAnyText(raw) || raw.trim();
+            const coordsEl = document.getElementById('coords');
+            if (coordsEl) {
+                coordsEl.value = extracted;
+                autoDetectCountry(extracted, 'country', 'tz-hint', 'city');
+                checkNearbyDuplicateMushroom(extracted);
+            }
+        } catch (e) {
+            alert('無法讀取剪貼簿，請手動貼上');
+        }
+    }
+
+    function openAddModal(prefillCoords = '') {
         if (!requireApproved('新增')) return;
         const fMush = document.getElementById('form-mushroom');
         const fPost = document.getElementById('form-postcard');
@@ -1751,6 +1897,29 @@ auth.onAuthStateChanged(function(user) {
             if (titleEl) titleEl.innerText = '🍄 新增倒數巨菇';
             if (fMush) fMush.style.display = 'flex';
             if (fTime) fTime.style.display = 'flex';
+            resetMushDupState();
+            window._mushOcrDetectedSlots = null;
+            const autoEl = document.getElementById('mush-ocr-auto-submit');
+            if (autoEl) autoEl.checked = (localStorage.getItem('pikmin_mush_auto_submit') === 'yes');
+            const coordsEl = document.getElementById('coords');
+            if (prefillCoords && coordsEl) {
+                const extracted = extractCoordsFromAnyText(prefillCoords) || prefillCoords.trim();
+                coordsEl.value = extracted;
+                autoDetectCountry(extracted, 'country', 'tz-hint', 'city');
+                checkNearbyDuplicateMushroom(extracted);
+            } else if (coordsEl && !coordsEl.value.trim() && navigator.clipboard && navigator.clipboard.readText) {
+                // 點擊「+」當下順手偵測剪貼簿中的座標（權限未授權則靜默略過）
+                navigator.clipboard.readText().then((clipText) => {
+                    const extracted = extractCoordsFromAnyText(clipText);
+                    if (extracted && !coordsEl.value.trim()) {
+                        coordsEl.value = extracted;
+                        autoDetectCountry(extracted, 'country', 'tz-hint', 'city');
+                        checkNearbyDuplicateMushroom(extracted);
+                    }
+                }).catch(() => {});
+            } else if (coordsEl && coordsEl.value.trim()) {
+                checkNearbyDuplicateMushroom(coordsEl.value);
+            }
         } else if (currentMode === 'postcard' || currentMode === 'goldbasin') {
             const titleEl = document.getElementById('add-modal-title');
             if (titleEl) titleEl.innerText = currentMode === 'goldbasin' ? '🏺 新增特殊金盆' : '🖼️ 新增明信片';
@@ -1812,15 +1981,22 @@ auth.onAuthStateChanged(function(user) {
         const ready = !!(nameEl && coordsEl && countryEl && cityEl &&
             nameEl.value.trim() && coordsEl.value.trim() && countryEl.value.trim() && cityEl.value.trim());
         if (ready) {
-            btn.style.background = 'linear-gradient(135deg, #16a34a, #15803d)';
-            btn.style.boxShadow = '0 0 0 3px rgba(34, 197, 94, 0.35), 0 4px 14px rgba(22, 163, 74, 0.5)';
-            btn.style.color = 'white';
-            btn.innerText = '✅ 新增巨菇';
+            if (window._mushUpdateTargetId) {
+                btn.style.background = 'linear-gradient(135deg, #0284c7, #0369a1)';
+                btn.style.boxShadow = '0 0 0 3px rgba(14, 165, 233, 0.35), 0 4px 14px rgba(2, 132, 199, 0.45)';
+                btn.style.color = 'white';
+                btn.innerText = '🔄 更新現有巨菇';
+            } else {
+                btn.style.background = 'linear-gradient(135deg, #16a34a, #15803d)';
+                btn.style.boxShadow = '0 0 0 3px rgba(34, 197, 94, 0.35), 0 4px 14px rgba(22, 163, 74, 0.5)';
+                btn.style.color = 'white';
+                btn.innerText = '✅ 新增巨菇';
+            }
         } else {
             btn.style.background = '#cbd5e1';
             btn.style.boxShadow = 'none';
             btn.style.color = '#64748b';
-            btn.innerText = '➕ 新增巨菇';
+            btn.innerText = window._mushUpdateTargetId ? '🔄 更新現有巨菇' : '➕ 新增巨菇';
         }
     }
     // 座標/名稱可能由 OCR、貼上或自動填入以程式方式寫入（不觸發 input 事件），故用輕量輪詢
@@ -1843,6 +2019,8 @@ auth.onAuthStateChanged(function(user) {
             const postSt = document.getElementById('post-upload-status');
             if (postSt) { postSt.style.display = 'none'; postSt.innerHTML = ''; }
             if (window._pcPendingUpload) delete window._pcPendingUpload['post'];
+            resetMushDupState();
+            window._mushOcrDetectedSlots = null;
         }
     }
 
@@ -2000,6 +2178,7 @@ auth.onAuthStateChanged(function(user) {
                             
                             const countryCode = (addr['ISO3166-2-lvl4'] || addr.country_code || '').toUpperCase();
                             const isTW = countryCode.startsWith('TW');
+                            const isJPKR = countryCode.startsWith('JP') || countryCode.startsWith('KR');
                             
                             let cityLevel = '';
                             let districtLevel = '';
@@ -2010,16 +2189,17 @@ auth.onAuthStateChanged(function(user) {
                                 districtLevel = cityLevel
                                     ? (addr.town || addr.city_district || addr.district || addr.suburb || '')
                                     : (addr.town || addr.district || '');
-                            } else if (addr.province || addr.state) {
-                                // 日/韓/其他有 province/state: province(道/縣/州) > city(市/郡)
+                            } else if (isJPKR && (addr.province || addr.state)) {
+                                // 日/韓: province(道/都/府/縣) > city(市/郡/區)
                                 cityLevel = addr.province || addr.state || '';
                                 districtLevel = addr.city || addr.county || addr.town || '';
                             } else {
-                                // 其他: city/county > town/district
-                                cityLevel = addr.city || addr.county || '';
+                                // 歐美及其他國家：優先取市/城市名（如羅馬、巴黎），再退回省/州/大區
+                                cityLevel = addr.city || addr.town || addr.municipality || addr.village || addr.county || addr.state || addr.province || '';
                                 districtLevel = cityLevel
-                                    ? (addr.town || addr.city_district || addr.district || '')
-                                    : (addr.town || addr.district || '');
+                                    ? (addr.city_district || addr.district || addr.borough || addr.suburb || addr.state || addr.province || '')
+                                    : '';
+                                if (districtLevel === cityLevel) districtLevel = '';
                             }
                             
                             const translatedCity = cityLevel ? await translateToTW(cityLevel) : '';
@@ -2079,7 +2259,7 @@ auth.onAuthStateChanged(function(user) {
                                 districtName = districtName || localityName;
                             }
 
-                            let combined = subdivision || cityName || localityName || '';
+                            let combined = cityName || localityName || subdivision || '';
                             if (!combined && data.localityInfo && data.localityInfo.administrative) {
                                 const admins = data.localityInfo.administrative.sort((a,b) => b.adminLevel - a.adminLevel);
                                 const localAdmin = admins.find(a => a.adminLevel > 3 && a.adminLevel < 10);
@@ -2090,9 +2270,8 @@ auth.onAuthStateChanged(function(user) {
                                 if (distAdmin) districtName = distAdmin.name;
                             }
                             
-                            // BigDataCloud often puts city in subdivision for TW (e.g. Taipei City) and district in city or locality
-                            // E.g. subdivision: "Taipei City", city: "Da'an District"
-                            if (subdivision && cityName && subdivision !== cityName) {
+                            // BigDataCloud 僅在台灣/日韓時將 subdivision（直轄市/縣/都）置於主城市
+                            if ((countryName === '台灣' || countryName === '日本' || countryName === '南韓') && subdivision && cityName && subdivision !== cityName) {
                                 mainCityName = subdivision;
                                 districtName = districtName || cityName;
                                 combined = mainCityName;
@@ -4543,6 +4722,10 @@ auth.onAuthStateChanged(function(user) {
         resDiv.innerText = '🔄 圖片辨識中，請稍候...';
         
         try {
+            const isMushOnlyReq = resultDivId.includes('mush-ocr-result');
+            const ocrFeatures = isMushOnlyReq
+                ? [{ type: "TEXT_DETECTION" }]
+                : [{ type: "TEXT_DETECTION" }, { type: "WEB_DETECTION" }];
             const response = await fetch(`https://vision.googleapis.com/v1/images:annotate?key=${apiKey}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -4550,10 +4733,7 @@ auth.onAuthStateChanged(function(user) {
                     requests: [
                         {
                             image: imagePayload,
-                            features: [
-                                { type: "TEXT_DETECTION" },
-                                { type: "WEB_DETECTION" }
-                            ]
+                            features: ocrFeatures
                         }
                     ]
                 })
@@ -4752,7 +4932,9 @@ auth.onAuthStateChanged(function(user) {
                     }
                 }
                 
-                let displayHtml = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; font-weight:bold;"><span>✅ 辨識成功：</span><button class="btn-sm btn-default" style="padding:2px 6px; font-size:10px;" onclick="navigator.clipboard.writeText(this.parentElement.nextSibling.innerText); const o=this.innerText; this.innerText='已複製'; setTimeout(()=>{this.innerText=o},2000)">複製全部</button></div><div style="user-select:text;">${escapeHtml(limitedText)}</div>`;
+                let displayHtml = isMushroom
+                    ? `<details style="margin-top:4px; font-size:11px; color:#64748b;"><summary style="cursor:pointer; font-weight:700; user-select:none;">檢視辨識原文</summary><div style="margin-top:4px; user-select:text; white-space:pre-wrap;">${escapeHtml(limitedText)}</div></details>`
+                    : `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; font-weight:bold;"><span>✅ 辨識成功：</span><button class="btn-sm btn-default" style="padding:2px 6px; font-size:10px;" onclick="navigator.clipboard.writeText(this.parentElement.nextSibling.innerText); const o=this.innerText; this.innerText='已複製'; setTimeout(()=>{this.innerText=o},2000)">複製全部</button></div><div style="user-select:text;">${escapeHtml(limitedText)}</div>`;
                 
                 let autoFilled = [];
                 let nameField = null;
@@ -5006,23 +5188,136 @@ auth.onAuthStateChanged(function(user) {
                         }
                     }
 
-                    // 偵測圖片中是否已經有人加入戰鬥（例如有倒數時間「剩下...」、免費參加名額 < 5、參戰人數 1/5~5/5、或戰鬥中字樣）
+                    // 偵測圖片中是否已經有人加入戰鬥（例如有倒數時間「剩下...」、免費參加名額 < 5、參戰人數 1/5~5/5、底部玩家頭像或戰鬥中字樣）
                     const freeSlotMatch = fullRawText.match(/還有\s*(\d+)\s*個免費參加名額/);
                     const participantFracMatch = fullRawText.match(/(?:^|[^\d\/])([1-5])\s*\/\s*5(?!\d)/);
+
+                    // 解析截圖底部玩家頭像名稱（位於圖片最下方 Y >= 86% 區域）
+                    const rosterNames = (typeof getRosterPlayerNames === 'function') ? getRosterPlayerNames() : [];
+                    const bottomTokens = [];
+                    const bottomIgnoreRe = /^(前往這裡|前往|參加|大聲公|呼叫|取消|免費|剩餘|剩下|巨菇|蘑菇|活動|獎勵|<|>|‹|›|\d+[:：]\d+|\d+%?)$/;
+                    if (data.responses[0].textAnnotations && data.responses[0].textAnnotations.length > 1) {
+                        for (let bi = 1; bi < data.responses[0].textAnnotations.length; bi++) {
+                            const ann = data.responses[0].textAnnotations[bi];
+                            const v = ann.boundingPoly && ann.boundingPoly.vertices ? ann.boundingPoly.vertices : [];
+                            if (v.length === 0) continue;
+                            const minX = Math.min(...v.map(pt => pt.x || 0));
+                            const maxX = Math.max(...v.map(pt => pt.x || 0));
+                            const minY = Math.min(...v.map(pt => pt.y || 0));
+                            const maxY = Math.max(...v.map(pt => pt.y || 0));
+                            const cY = (minY + maxY) / 2;
+                            const desc = (ann.description || '').trim();
+                            if (!desc || cY < imgH * 0.87 || cY > imgH * 0.99) continue;
+                            if (bottomIgnoreRe.test(desc) || /^[\W_]+$/.test(desc)) continue;
+                            bottomTokens.push({ text: desc, minX, maxX, cX: (minX + maxX) / 2, cY });
+                        }
+                    }
+                    // 依 X 軸分組為底部各玩家的名稱標籤（單一頭像寬度約佔畫面 15~18%）
+                    bottomTokens.sort((a, b) => a.minX - b.minX);
+                    const bottomNameGroups = [];
+                    for (const tk of bottomTokens) {
+                        const prev = bottomNameGroups[bottomNameGroups.length - 1];
+                        if (prev && (tk.minX - prev.maxX) < imgW * 0.045) {
+                            prev.text += tk.text;
+                            prev.maxX = Math.max(prev.maxX, tk.maxX);
+                        } else {
+                            bottomNameGroups.push({ text: tk.text, minX: tk.minX, maxX: tk.maxX });
+                        }
+                    }
+                    const cleanedBottomLabels = bottomNameGroups
+                        .map(g => g.text.trim())
+                        .filter(t => t.length >= 1 && !bottomIgnoreRe.test(t) && !/前往|參加|蘑菇|活動/.test(t))
+                        .slice(0, 5);
+
+                    const matchedRosterPlayers = [];
+                    const matchedLowerSet = new Set();
+                    for (const rawLbl of cleanedBottomLabels) {
+                        const base = rawLbl.replace(/(\.\.\.|…)+$/g, '').trim().toLowerCase();
+                        if (!base) continue;
+                        const found = rosterNames.find(rn => {
+                            const rLow = rn.toLowerCase();
+                            if (rLow === base) return true;
+                            if (rawLbl.includes('...') || rawLbl.includes('…')) {
+                                return base.length >= 2 && rLow.startsWith(base);
+                            }
+                            return false;
+                        });
+                        if (found && !matchedLowerSet.has(found.toLowerCase())) {
+                            matchedLowerSet.add(found.toLowerCase());
+                            matchedRosterPlayers.push(found);
+                        }
+                    }
+
+                    let detectedParticipantCount = 0;
+                    if (freeSlotMatch) {
+                        const freeCnt = parseInt(freeSlotMatch[1], 10);
+                        if (!isNaN(freeCnt) && freeCnt >= 0 && freeCnt <= 5) {
+                            detectedParticipantCount = Math.max(detectedParticipantCount, 5 - freeCnt);
+                        }
+                    }
+                    if (participantFracMatch) {
+                        detectedParticipantCount = Math.max(detectedParticipantCount, parseInt(participantFracMatch[1], 10));
+                    }
+                    if (cleanedBottomLabels.length > 0) {
+                        detectedParticipantCount = Math.max(detectedParticipantCount, Math.min(5, cleanedBottomLabels.length));
+                    }
+
                     const someoneJoined = Boolean(
                         timeFound ||
+                        detectedParticipantCount > 0 ||
                         /剩[下餘]\s*\d+\s*(?:[天日]|小?時|分|秒)/.test(fullRawText) ||
-                        (freeSlotMatch && parseInt(freeSlotMatch[1], 10) < 5) ||
-                        (participantFracMatch && parseInt(participantFracMatch[1], 10) >= 1) ||
                         /戰鬥中|參加中|大聲公/.test(fullRawText)
                     );
                     if (someoneJoined && userField && (!userField.value || userField.value.trim() === '')) {
-                        userField.value = '路人';
-                        autoFilled.push('認領人(路人)');
+                        userField.value = matchedRosterPlayers[0] || '路人';
+                        autoFilled.push(`認領人(${userField.value})`);
                     }
-                    
+
+                    // 暫存偵測到的空位（供 addItem 直接帶入 5 格參戰狀態）
+                    window._mushOcrDetectedSlots = null;
+                    if (resultDivId === 'mush-ocr-result' && (detectedParticipantCount > 0 || matchedRosterPlayers.length > 0)) {
+                        const finalSlots = ['', '', '', '', ''];
+                        const claimerVal = (userField && userField.value.trim()) ? userField.value.trim() : '';
+                        let ptr = 0;
+                        const usedLower = new Set();
+                        if (claimerVal) {
+                            finalSlots[ptr++] = claimerVal;
+                            usedLower.add(claimerVal.toLowerCase());
+                        }
+                        for (const mp of matchedRosterPlayers) {
+                            if (ptr >= 5) break;
+                            if (!usedLower.has(mp.toLowerCase())) {
+                                finalSlots[ptr++] = mp;
+                                usedLower.add(mp.toLowerCase());
+                            }
+                        }
+                        const targetCount = Math.min(5, Math.max(ptr, detectedParticipantCount));
+                        while (ptr < targetCount) {
+                            finalSlots[ptr++] = '✔️';
+                        }
+                        window._mushOcrDetectedSlots = finalSlots;
+                        const rosterHint = matchedRosterPlayers.length > 0 ? `・名單：${matchedRosterPlayers.join('、')}` : '';
+                        autoFilled.push(`參戰(${targetCount}/5${rosterHint})`);
+                    }
+
                     if (autoFilled.length > 0) {
-                        displayHtml = `<div style="color:green; font-weight:bold; margin-bottom:5px;">✨ 已自動填寫：${[...new Set(autoFilled)].join('、')}</div>` + displayHtml;
+                        displayHtml = `<div style="color:#059669; font-weight:800; font-size:12px;">✨ 已自動填寫：${[...new Set(autoFilled)].join('、')}</div>` + displayHtml;
+                    }
+
+                    // 若開啟「辨識完成且座標已填時自動送出」，自動執行新增／更新
+                    if (resultDivId === 'mush-ocr-result') {
+                        const autoSubmitEl = document.getElementById('mush-ocr-auto-submit');
+                        const coordsNow = document.getElementById('coords')?.value.trim() || '';
+                        const nameNow = document.getElementById('name')?.value.trim() || '';
+                        if (autoSubmitEl && autoSubmitEl.checked && coordsNow && nameNow && !window._mushPendingDupChoice) {
+                            displayHtml = `<div style="color:#0284c7; font-weight:800; font-size:12px; margin-bottom:2px;">⚡ 資料齊全，即將自動送出...</div>` + displayHtml;
+                            setTimeout(() => {
+                                const modal = document.getElementById('add-modal');
+                                if (modal && modal.style.display === 'flex' && currentMode === 'mushroom' && !window._mushPendingDupChoice) {
+                                    addItem();
+                                }
+                            }, 650);
+                        }
                     }
                 }
                 
@@ -5966,11 +6261,52 @@ auth.onAuthStateChanged(function(user) {
         }
     };
 
+    async function compressImageForVisionOcr(file, maxWidth = 960, quality = 0.78) {
+        return new Promise((resolve) => {
+            const fallbackRead = () => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(reader.result ? reader.result.split(',')[1] : '');
+                reader.readAsDataURL(file);
+            };
+            try {
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        try {
+                            let w = img.naturalWidth || img.width;
+                            let h = img.naturalHeight || img.height;
+                            if (w > maxWidth) {
+                                h = Math.round(h * (maxWidth / w));
+                                w = maxWidth;
+                            }
+                            const canvas = document.createElement('canvas');
+                            canvas.width = w;
+                            canvas.height = h;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, 0, 0, w, h);
+                            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+                            resolve(dataUrl.split(',')[1]);
+                        } catch (e) {
+                            resolve(ev.target.result.split(',')[1]);
+                        }
+                    };
+                    img.onerror = fallbackRead;
+                    img.src = ev.target.result;
+                };
+                reader.onerror = fallbackRead;
+                reader.readAsDataURL(file);
+            } catch (e) {
+                fallbackRead();
+            }
+        });
+    }
+
     async function pasteFromClipboard(resultDivId) {
         const resDiv = document.getElementById(resultDivId);
         if (!navigator.clipboard || !navigator.clipboard.read) {
             resDiv.style.display = 'block';
-            resDiv.innerText = '⚠️ 您的瀏覽器不支援從剪貼簿直接讀取圖片。請改用「選圖直傳」按鈕。';
+            resDiv.innerText = '⚠️ 您的瀏覽器不支援從剪貼簿直接讀取圖片。請改用「上傳截圖辨識」按鈕。';
             return;
         }
         try {
@@ -5993,12 +6329,10 @@ auth.onAuthStateChanged(function(user) {
                 await processPostcardImageFile(imageFile, prefix);
                 return;
             }
-            const reader = new FileReader();
-            reader.onloadend = async function() {
-                const base64data = reader.result.split(',')[1];
-                await processVisionOcr(resultDivId, { content: base64data });
-            };
-            reader.readAsDataURL(imageFile);
+            resDiv.style.display = 'block';
+            resDiv.innerText = '🔄 圖片壓縮與辨識中...';
+            const base64data = await compressImageForVisionOcr(imageFile);
+            await processVisionOcr(resultDivId, { content: base64data });
         } catch (err) {
             resDiv.style.display = 'block';
             if (err.name === 'NotAllowedError') {
@@ -6013,13 +6347,13 @@ auth.onAuthStateChanged(function(user) {
         const file = event.target.files[0];
         if (!file) return;
         event.target.value = ''; 
-        
-        const reader = new FileReader();
-        reader.onloadend = async function() {
-            const base64data = reader.result.split(',')[1];
-            await processVisionOcr(resultDivId, { content: base64data });
-        };
-        reader.readAsDataURL(file);
+        const resDiv = document.getElementById(resultDivId);
+        if (resDiv) {
+            resDiv.style.display = 'block';
+            resDiv.innerText = '🔄 圖片壓縮與辨識中...';
+        }
+        const base64data = await compressImageForVisionOcr(file);
+        await processVisionOcr(resultDivId, { content: base64data });
     }
 
     function updateVersionTag() {
@@ -6082,6 +6416,28 @@ auth.onAuthStateChanged(function(user) {
         }, 1500);
 
         updateClocks();
+
+        // URL 參數預填（供 iOS 捷徑使用）：?action=add&coords=41.949035,12.588395 或 ?action=add&url=...
+        try {
+            const urlParams = new URLSearchParams(window.location.search);
+            const actionParam = (urlParams.get('action') || '').toLowerCase();
+            const rawCoordsParam = urlParams.get('coords') || urlParams.get('url') || urlParams.get('q') || '';
+            if (actionParam === 'add' || rawCoordsParam) {
+                const extracted = extractCoordsFromAnyText(rawCoordsParam);
+                switchTab('mushroom');
+                // 清除網址參數，避免重新整理重複觸發
+                if (window.history && window.history.replaceState) {
+                    window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+                }
+                setTimeout(() => {
+                    openAddModal(extracted || rawCoordsParam);
+                    if (extracted) {
+                        // 等 Firebase 載入完成後再複查一次附近重複巨菇
+                        setTimeout(() => checkNearbyDuplicateMushroom(extracted), 1200);
+                    }
+                }, 350);
+            }
+        } catch (e) {}
     });
 
     document.addEventListener('paste', async (event) => {
@@ -6219,7 +6575,17 @@ auth.onAuthStateChanged(function(user) {
                 }
                 
                 let initSlots = ['', '', '', '', ''];
-                if (processedUser !== "") { initSlots[0] = processedUser; }
+                if (Array.isArray(window._mushOcrDetectedSlots)) {
+                    initSlots = window._mushOcrDetectedSlots.slice(0, 5);
+                    while (initSlots.length < 5) initSlots.push('');
+                    if (processedUser !== "") {
+                        const lowerU = processedUser.toLowerCase();
+                        initSlots = initSlots.map(s => ((s || '').trim().toLowerCase() === lowerU ? '' : s));
+                        initSlots[0] = processedUser;
+                    }
+                } else if (processedUser !== "") {
+                    initSlots[0] = processedUser;
+                }
 
                 let nextSn = 1;
                 if (dataList.length > 0) nextSn = Math.max(...dataList.map(i => i.sn || 0)) + 1;
@@ -6233,6 +6599,44 @@ auth.onAuthStateChanged(function(user) {
                 const chk = nLower + " " + tLower;
                 if (chk.includes('水晶') || chk.includes('毒') || (chk.includes('水') && !chk.includes('水果')) || chk.includes('火') || chk.includes('紅') || chk.includes('電')) {
                     mushKind = '元素菇';
+                }
+
+                // 若處於「更新現有巨菇」模式，直接覆蓋更新該筆資料
+                if (window._mushUpdateTargetId) {
+                    const targetId = window._mushUpdateTargetId;
+                    const existing = (dataList || []).find(i => i.id === targetId);
+                    let mergedSlots = initSlots;
+                    if (!Array.isArray(window._mushOcrDetectedSlots) && existing && Array.isArray(existing.slots)) {
+                        mergedSlots = existing.slots.slice(0, 5);
+                        while (mergedSlots.length < 5) mergedSlots.push('');
+                        if (processedUser !== "") {
+                            const lowerU = processedUser.toLowerCase();
+                            mergedSlots = mergedSlots.map(s => ((s || '').trim().toLowerCase() === lowerU ? '' : s));
+                            mergedSlots[0] = processedUser;
+                        }
+                    }
+                    const updates = {
+                        user: processedUser,
+                        country: processedCountry || (existing ? existing.country : ''),
+                        city: processedCity || (existing ? existing.city : ''),
+                        name: nameEl.value.trim(),
+                        coords: normalizeCoords(coordsEl.value),
+                        tag: tagEl.value.trim(),
+                        targetTime: targetTime,
+                        slots: mergedSlots,
+                        kind: mushKind
+                    };
+                    await dbRef('mushrooms_v2/' + targetId).update(updates);
+                    userEl.value = ''; countryEl.value = ''; if (cityEl) cityEl.value = ''; nameEl.value = ''; coordsEl.value = ''; tagEl.value = '';
+                    document.getElementById('tz-hint').innerText = '';
+                    const cCand = document.getElementById('city-candidates'); if (cCand) cCand.style.display = 'none';
+                    const ocrRes = document.getElementById('mush-ocr-result'); if (ocrRes) { ocrRes.style.display = 'none'; ocrRes.innerHTML = ''; }
+                    document.getElementById('days').value = '0'; document.getElementById('hours').value = '0'; document.getElementById('minutes').value = '0';
+                    if (kindEl) kindEl.value = '巨菇';
+                    resetMushDupState();
+                    window._mushOcrDetectedSlots = null;
+                    closeModal('add-modal');
+                    return;
                 }
 
                 const mCoordsStr = normalizeCoords(coordsEl.value).toLowerCase();
@@ -6274,8 +6678,11 @@ auth.onAuthStateChanged(function(user) {
                 userEl.value = ''; countryEl.value = ''; if (cityEl) cityEl.value = ''; nameEl.value = ''; coordsEl.value = ''; tagEl.value = '';
                 document.getElementById('tz-hint').innerText = '';
                 const cCand = document.getElementById('city-candidates'); if (cCand) cCand.style.display = 'none';
+                const ocrRes = document.getElementById('mush-ocr-result'); if (ocrRes) { ocrRes.style.display = 'none'; ocrRes.innerHTML = ''; }
                 document.getElementById('days').value = '0'; document.getElementById('hours').value = '0'; document.getElementById('minutes').value = '0';
                 if (kindEl) kindEl.value = '巨菇';
+                resetMushDupState();
+                window._mushOcrDetectedSlots = null;
                 closeModal('add-modal');
             } finally {
                 _isAddingMushroom = false;
@@ -15978,6 +16385,12 @@ window.goToMapCoords = goToMapCoords;
 window.handleProfileAvatarUpload = handleProfileAvatarUpload;
 window.handleVisionOcrUpload = handleVisionOcrUpload;
 window.openAddModal = openAddModal;
+window.pasteMushroomCoords = pasteMushroomCoords;
+window.saveMushAutoSubmitPref = saveMushAutoSubmitPref;
+window.checkNearbyDuplicateMushroom = checkNearbyDuplicateMushroom;
+window.switchMushAddToUpdateMode = switchMushAddToUpdateMode;
+window.dismissMushDupWarning = dismissMushDupWarning;
+window.cancelMushUpdateMode = cancelMushUpdateMode;
 window.openClaimModalById = openClaimModalById;
 window.openGoogleLensSearch = openGoogleLensSearch;
 window.openImageLightbox = openImageLightbox;
