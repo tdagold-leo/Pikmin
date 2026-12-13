@@ -5645,6 +5645,23 @@ auth.onAuthStateChanged(function(user) {
         }
     };
 
+    window.updateEditPostMoreBadge = function() {
+        const badge = document.getElementById('edit-post-more-badge');
+        if (!badge) return;
+        const ids = ['edit-post-subname', 'edit-post-auth', 'edit-post-note', 'edit-post-image'];
+        const count = ids.filter(id => {
+            const el = document.getElementById(id);
+            return el && el.value && el.value.trim().length > 0;
+        }).length;
+        if (count > 0) {
+            badge.textContent = '已填 ' + count + ' 項';
+            badge.style.display = 'inline-block';
+        } else {
+            badge.textContent = '';
+            badge.style.display = 'none';
+        }
+    };
+
     function resetPostcardAddFormFields() {
         const ids = ['post-country', 'post-city', 'post-district', 'post-name', 'post-subname', 'post-coords', 'post-tag', 'post-image', 'post-auth', 'post-note'];
         ids.forEach(id => {
@@ -5837,6 +5854,7 @@ auth.onAuthStateChanged(function(user) {
         if (uploadRes && uploadRes.ok) {
             if (imgInput) imgInput.value = uploadRes.url;
             if (prefix === 'post' && typeof updatePostMoreBadge === 'function') updatePostMoreBadge();
+            if (prefix === 'edit-post' && typeof updateEditPostMoreBadge === 'function') updateEditPostMoreBadge();
             setBatchStatus('ready');
             const hostName = escapeHtml(uploadRes.host || primaryHostLabel);
             const ocrNote = hasVisionKey ? '並已完成辨識' : '（尚未設定 Vision 金鑰，未自動辨識文字）';
@@ -5851,6 +5869,7 @@ auth.onAuthStateChanged(function(user) {
             `, 'success');
         } else if (uploadRes && uploadRes.reason === 'NO_KEY') {
             if (prefix === 'post' && typeof updatePostMoreBadge === 'function') updatePostMoreBadge();
+            if (prefix === 'edit-post' && typeof updateEditPostMoreBadge === 'function') updateEditPostMoreBadge();
             setBatchStatus('ready');
             setPcUploadStatus(prefix, `
                 <div class="pc-upload-status-row">
@@ -5903,6 +5922,7 @@ auth.onAuthStateChanged(function(user) {
             const imgInput = document.getElementById(prefix + '-image');
             if (imgInput) imgInput.value = res.url;
             if (prefix === 'post' && typeof updatePostMoreBadge === 'function') updatePostMoreBadge();
+            if (prefix === 'edit-post' && typeof updateEditPostMoreBadge === 'function') updateEditPostMoreBadge();
             setPcUploadStatus(prefix, `
                 <div class="pc-upload-status-row">
                     <img class="pc-upload-thumb" src="${pending.compressed.dataUrl}" onclick="openImageLightbox(this.src)">
@@ -6735,6 +6755,12 @@ auth.onAuthStateChanged(function(user) {
                 const moreDet = document.getElementById('post-more-details');
                 if (moreDet) moreDet.open = isSg;
                 if (typeof updatePostMoreBadge === 'function') updatePostMoreBadge();
+            } else if (prefix === 'edit-post') {
+                const quickBox = document.getElementById('edit-post-quick-upload-box');
+                if (quickBox) quickBox.style.display = isSg ? 'none' : 'flex';
+                const moreDet = document.getElementById('edit-post-more-details');
+                if (moreDet) moreDet.open = isSg;
+                if (typeof updateEditPostMoreBadge === 'function') updateEditPostMoreBadge();
             }
         }
     };
