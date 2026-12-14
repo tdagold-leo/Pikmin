@@ -12519,6 +12519,86 @@ const distKey = `${cityName}__${distName}`;
         if (_updateViewTimer) clearTimeout(_updateViewTimer);
         _updateViewTimer = setTimeout(_doUpdateView, 50);
     }
+    let _lastDupDiagSig = '';
+    let _lastDupDiagAt = 0;
+    function runMushroomDupDiagnostic(mushCoordCount) {
+        const dupCoords = Object.keys(mushCoordCount).filter(c => mushCoordCount[c] > 1);
+        let banner = document.getElementById('mush-dup-diag-banner');
+        if (dupCoords.length === 0) {
+            if (banner) { banner.style.display = 'none'; banner.innerHTML = ''; }
+            _lastDupDiagSig = '';
+            return;
+        }
+        if (!banner) {
+            const qfBar = document.getElementById('mushroom-quick-filter-bar');
+            if (!qfBar || !qfBar.parentNode) return;
+            banner = document.createElement('div');
+            banner.id = 'mush-dup-diag-banner';
+            banner.style.cssText = 'margin:0 0 10px 0; padding:8px 10px; border-radius:10px; background:#fefce8; border:1.5px solid #eab308; color:#854d0e; font-size:11.5px; line-height:1.45;';
+            qfBar.parentNode.insertBefore(banner, qfBar.nextSibling);
+        }
+
+        const localByCoord = {};
+        dupCoords.forEach(c => {
+            localByCoord[c] = dataList
+                .filter(i => normalizeCoords(i.coords || '').toLowerCase() === c)
+                .map(i => ({ id: i.id, sn: i.sn, user: i.user || '', t: i.targetTime }));
+        });
+        const sig = JSON.stringify(localByCoord);
+        const now = Date.now();
+        if (sig === _lastDupDiagSig && now - _lastDupDiagAt < 15000) return;
+        _lastDupDiagSig = sig;
+        _lastDupDiagAt = now;
+
+        const localTotal = dataList.length;
+        banner.style.display = 'block';
+        banner.innerHTML = `🔬 診斷：偵測到 ${dupCoords.length} 組重複座標（本機共 ${localTotal} 筆），正在比對伺服器資料...`;
+
+        const restUrl = firebaseConfig.databaseURL.replace(/\/$/, '') + '/mushrooms_v2.json?t=' + now;
+        fetch(restUrl)
+            .then(r => r.json())
+            .then(raw => {
+                const serverEntries = Object.entries(raw || {}).map(([id, v]) => {
+                    const dec = dbDecrypt(v) || {};
+                    return {
+                        id,
+                        sn: dec.sn,
+                        user: dec.user || '',
+                        t: dec.targetTime != null ? dec.targetTime : null,
+                        c: normalizeCoords(dec.coords || '').toLowerCase()
+                    };
+                });
+                const domCards = document.querySelectorAll('#active-list .grid-card, #unclaimed-list .grid-card, #pinned-grid .grid-card').length;
+                const lines = [];
+                const detailLines = [`時間：${new Date().toLocaleTimeString()} | DOM:${domCards} / 本機:${localTotal} / 伺服器:${serverEntries.length}`];
+
+                dupCoords.forEach(c => {
+                    const locList = localByCoord[c] || [];
+                    const srvList = serverEntries.filter(s => s.c === c);
+                    const snLabel = locList[0] && locList[0].sn != null ? `#${locList[0].sn}` : c;
+                    const srvIds = new Set(srvList.map(s => s.id));
+                    const extraIds = locList.filter(x => !srvIds.has(x.id)).map(x => x.id);
+                    const extraHint = extraIds.length > 0 ? `（本機多出：${extraIds.map(id => id.slice(0, 8)).join(', ')}）` : '';
+                    lines.push(`<div>• <b>${escapeHtml(snLabel)}</b>：本機 <b>${locList.length}</b> 筆 ／ 伺服器 <b>${srvList.length}</b> 筆 ${escapeHtml(extraHint)}</div>`);
+                    detailLines.push(`${snLabel} (${c}) -> local:${locList.length} server:${srvList.length}`);
+                    locList.forEach(x => detailLines.push(`  [local] id=${x.id} sn=${x.sn} u=${x.user} t=${x.t}`));
+                    srvList.forEach(x => detailLines.push(`  [server] id=${x.id} sn=${x.sn} u=${x.user} t=${x.t}`));
+                });
+
+                window._lastMushDupDiagText = detailLines.join('\n');
+                banner.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+                        <span style="font-weight:800;">🔬 重複診斷（DOM ${domCards} / 本機 ${localTotal} / 伺服器 ${serverEntries.length}）</span>
+                        <button type="button" onclick="navigator.clipboard.writeText(window._lastMushDupDiagText||'').then(()=>{const o=this.textContent;this.textContent='已複製';setTimeout(()=>this.textContent=o,1500);})" style="padding:2px 8px; border-radius:6px; border:1px solid #ca8a04; background:#ffffff; color:#854d0e; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap;">📋 複製診斷</button>
+                    </div>
+                    ${lines.join('')}
+                `;
+            })
+            .catch(err => {
+                banner.innerHTML = `🔬 診斷：本機偵測到 ${dupCoords.length} 組重複座標，但伺服器比對失敗（${escapeHtml(err && err.message ? err.message : '網路錯誤')}）`;
+            });
+    }
+
     function _doUpdateView() { 
         const activeEl = document.getElementById('active-list'), unclaimEl = document.getElementById('unclaimed-list');
         const prefix = currentMode === 'goldbasin' ? 'goldbasin' : 'postcard';
@@ -12534,6 +12614,7 @@ const distKey = `${cityName}__${distName}`;
             const c = normalizeCoords(item.coords || '').toLowerCase();
             if (c) mushCoordCount[c] = (mushCoordCount[c] || 0) + 1;
         });
+        runMushroomDupDiagnostic(mushCoordCount);
 
         const sortedM = [...dataList].sort((a, b) => {
             if (a.targetTime == null && b.targetTime == null) return 0;
