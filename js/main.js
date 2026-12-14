@@ -1781,6 +1781,49 @@ auth.onAuthStateChanged(function(user) {
         localStorage.setItem('pikmin_mush_auto_submit', checked ? 'yes' : 'no');
     }
 
+    window.savePostAutoSubmitPref = function(checked) {
+        localStorage.setItem('pikmin_post_auto_submit', checked ? 'yes' : 'no');
+    };
+
+    window._pcUploadingNow = false;
+    function tryAutoSubmitPostcard(targetDiv) {
+        const autoEl = document.getElementById('post-ocr-auto-submit');
+        if (!autoEl || !autoEl.checked) return false;
+        const modal = document.getElementById('add-modal');
+        if (!modal || modal.style.display !== 'flex' || currentMode !== 'postcard') return false;
+        if (window._pcUploadingNow || _isAddingPostcard) return false;
+        const dupModal = document.getElementById('dup-modal');
+        if (dupModal && dupModal.style.display === 'flex') return false;
+
+        const coordsNow = document.getElementById('post-coords')?.value.trim() || '';
+        const validCoordsNow = extractCoordsFromAnyText(coordsNow);
+        const nameNow = document.getElementById('post-name')?.value.trim() || '';
+        const imgNow = document.getElementById('post-image')?.value.trim() || '';
+        if (!validCoordsNow || (!nameNow && !imgNow)) return false;
+
+        const notice = '<div style="color:#0284c7; font-weight:800; font-size:12px; margin-bottom:2px;">⚡ 辨識完成且座標已填，即將自動送出...</div>';
+        if (targetDiv) {
+            targetDiv.innerHTML = notice + targetDiv.innerHTML;
+        } else {
+            const stEl = document.getElementById('post-upload-status');
+            if (stEl && stEl.style.display !== 'none') {
+                stEl.innerHTML = notice + stEl.innerHTML;
+            }
+        }
+        setTimeout(() => {
+            const m = document.getElementById('add-modal');
+            const dm = document.getElementById('dup-modal');
+            const ae = document.getElementById('post-ocr-auto-submit');
+            const cNow = document.getElementById('post-coords')?.value.trim() || '';
+            if (m && m.style.display === 'flex' && currentMode === 'postcard' && ae && ae.checked &&
+                !window._pcUploadingNow && !_isAddingPostcard && !(dm && dm.style.display === 'flex') &&
+                extractCoordsFromAnyText(cNow)) {
+                addItem();
+            }
+        }, 650);
+        return true;
+    }
+
     function resetMushDupState() {
         window._mushUpdateTargetId = null;
         window._mushPendingDupChoice = false;
@@ -1972,6 +2015,8 @@ auth.onAuthStateChanged(function(user) {
             const titleEl = document.getElementById('add-modal-title');
             if (titleEl) titleEl.innerText = currentMode === 'goldbasin' ? '🏺 新增特殊金盆' : '🖼️ 新增明信片';
             if (fPost) fPost.style.display = 'flex';
+            const postAutoEl = document.getElementById('post-ocr-auto-submit');
+            if (postAutoEl) postAutoEl.checked = (localStorage.getItem('pikmin_post_auto_submit') === 'yes');
             const typeEl = document.getElementById('post-type');
             if (typeEl) {
                 if (currentMode === 'goldbasin') {
@@ -3690,7 +3735,7 @@ auth.onAuthStateChanged(function(user) {
                 const typeVal = cloudData[key].type;
                 const locNorm = normalizeCountryAndCity(cloudData[key].country || "", cloudData[key].city || "");
                 postcardList.push({
-                    id: key, type: toTW(String(typeVal || "菇")), name: cloudData[key].name || "未命名", 
+                    id: key, type: toTW(String(typeVal || "菇")), name: (cloudData[key].name && cloudData[key].name !== "未命名") ? cloudData[key].name : "", 
                     subname: cloudData[key].subname || "",
                     country: locNorm.country, city: locNorm.city,
                     district: toTW(cloudData[key].district || ""),
@@ -5497,6 +5542,9 @@ auth.onAuthStateChanged(function(user) {
                 }
                 
                 resDiv.innerHTML = displayHtml;
+                if (resultDivId === 'post-ocr-result' && !window._pcUploadingNow) {
+                    tryAutoSubmitPostcard(resDiv);
+                }
             } else {
                 resDiv.innerText = '⚠️ 圖片中沒有辨識到任何文字。';
             }
@@ -6309,14 +6357,20 @@ auth.onAuthStateChanged(function(user) {
         `);
 
         // 2. 上傳圖床 (Cloudinary 主力 / ImgBB 備援) 與 Vision OCR 並行執行
-        const uploadPromise = hasAnyHost
-            ? uploadPostcardImageAuto(compressed, file.name)
-            : Promise.resolve({ ok: false, reason: 'NO_KEY' });
-        const ocrPromise = hasVisionKey
-            ? processVisionOcr(ocrDivId, { content: compressed.base64 })
-            : Promise.resolve();
+        window._pcUploadingNow = true;
+        let uploadRes = null;
+        try {
+            const uploadPromise = hasAnyHost
+                ? uploadPostcardImageAuto(compressed, file.name)
+                : Promise.resolve({ ok: false, reason: 'NO_KEY' });
+            const ocrPromise = hasVisionKey
+                ? processVisionOcr(ocrDivId, { content: compressed.base64 })
+                : Promise.resolve();
 
-        const [uploadRes] = await Promise.all([uploadPromise, ocrPromise]);
+            [uploadRes] = await Promise.all([uploadPromise, ocrPromise]);
+        } finally {
+            window._pcUploadingNow = false;
+        }
         if (_pcUploadSeq[prefix] !== seq) return;
 
         window._pcPendingUpload[prefix] = { file, compressed, batchIndex: batchIdx };
@@ -6337,6 +6391,9 @@ auth.onAuthStateChanged(function(user) {
                     </div>
                 </div>
             `, 'success');
+            if (prefix === 'post') {
+                tryAutoSubmitPostcard();
+            }
         } else if (uploadRes && uploadRes.reason === 'NO_KEY') {
             if (prefix === 'post' && typeof updatePostMoreBadge === 'function') updatePostMoreBadge();
             if (prefix === 'edit-post' && typeof updateEditPostMoreBadge === 'function') updateEditPostMoreBadge();
@@ -6737,6 +6794,7 @@ auth.onAuthStateChanged(function(user) {
     }, 1000);
 
     let _isAddingMushroom = false;
+    let _isAddingPostcard = false;
     const _recentMushCoords = new Map();
     async function addItem() {
         if (!requireApproved('新增')) return;
@@ -6883,10 +6941,33 @@ auth.onAuthStateChanged(function(user) {
                 _isAddingMushroom = false;
             }
         } else if (currentMode === 'postcard' || currentMode === 'goldbasin') {
+            if (_isAddingPostcard) return;
             const typeEl = document.getElementById('post-type'), countryEl = document.getElementById('post-country');
             const nameEl = document.getElementById('post-name'), coordsEl = document.getElementById('post-coords');
             const tagEl = document.getElementById('post-tag'), imageEl = document.getElementById('post-image');
             const cityEl = document.getElementById('post-city');
+
+            // 檢查：明信片無任何資料不可新增
+            const rawImgVal = (imageEl ? imageEl.value : '').trim();
+            const hasAnyPostcardInput = !!(
+                (nameEl && nameEl.value.trim()) ||
+                (document.getElementById('post-subname')?.value.trim()) ||
+                (coordsEl && coordsEl.value.trim()) ||
+                (countryEl && countryEl.value.trim()) ||
+                (cityEl && cityEl.value.trim()) ||
+                (document.getElementById('post-district')?.value.trim()) ||
+                (tagEl && tagEl.value.trim()) ||
+                (document.getElementById('post-note')?.value.trim()) ||
+                (rawImgVal && rawImgVal !== '無圖片') ||
+                (document.getElementById('post-sg-activity')?.value.trim())
+            );
+            if (!hasAnyPostcardInput) {
+                alert('請至少填寫一項資料（例如名稱、座標或圖片）後再新增！');
+                return;
+            }
+
+            _isAddingPostcard = true;
+            try {
 
             const addLocNorm = normalizeCountryAndCity(countryEl ? countryEl.value : "", cityEl ? cityEl.value : "");
             let processedCountry = addLocNorm.country;
@@ -7035,6 +7116,9 @@ auth.onAuthStateChanged(function(user) {
                 }
             } else {
                 closeModal('add-modal');
+            }
+            } finally {
+                _isAddingPostcard = false;
             }
         } else if (currentMode === 'landmark') {
             const lmType = document.getElementById('lm-type').value.trim();
@@ -7283,7 +7367,7 @@ auth.onAuthStateChanged(function(user) {
             document.getElementById('edit-post-city').value = item.city || '';  
             const editPostDistEl = document.getElementById('edit-post-district');
             if (editPostDistEl) editPostDistEl.value = item.district || '';
-            document.getElementById('edit-post-name').value = item.name || ''; 
+            document.getElementById('edit-post-name').value = (item.name && item.name !== '未命名') ? item.name : ''; 
             const editPostSubnameEl = document.getElementById('edit-post-subname');
             if (editPostSubnameEl) editPostSubnameEl.value = item.subname || '';
             document.getElementById('edit-post-tag').value = item.tag || '';
