@@ -5593,9 +5593,99 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     padding-bottom: 0;
 }
 
+/* 管理員成員清單 */
+.member-list-toolbar {
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+.member-count-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: #047857;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    padding: 4px 10px;
+    border-radius: 999px;
+}
+.member-list-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+.member-item {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 10px 12px;
+    background: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.member-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.member-item-name {
+    font-size: 13px;
+    font-weight: 800;
+    color: #1e293b;
+    word-break: break-word;
+}
+.member-self-tag {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #0284c7;
+}
+.member-role-badge {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #dcfce7;
+    color: #166534;
+    white-space: nowrap;
+}
+.member-role-badge.owner {
+    background: #fef3c7;
+    color: #92400e;
+}
+.member-item-meta {
+    font-size: 12px;
+    color: #475569;
+    line-height: 1.45;
+    word-break: break-word;
+}
+.member-item-uid {
+    font-size: 11px;
+    color: #94a3b8;
+    font-family: monospace;
+    word-break: break-all;
+}
+.member-item-actions {
+    margin-top: 6px;
+    display: flex;
+    justify-content: flex-end;
+}
+.member-btn-revoke {
+    background: #ffffff;
+    border-color: #fecaca;
+    color: #dc2626;
+}
+.member-btn-revoke:hover:not(:disabled) {
+    background: #fef2f2;
+    border-color: #f87171;
+}
+
 /* 平板與手機響應式調整 */
 @media (max-width: 640px) {
-    .settings-grid-2 {
+    .settings-grid-2,
+    .member-list-grid {
         grid-template-columns: 1fr;
     }
 }

@@ -780,7 +780,9 @@ function checkApproval(user) {
     database.ref('approvedUsers/' + user.uid).once('value').then(function(snap) {
         isApproved = snap.val() === true;
         refreshWriteAccess();
-        if (!isApproved) {
+        if (isApproved) {
+            syncApprovedMemberProfile(user);
+        } else {
             maybeWritePendingRequest(user);
         }
     }).catch(function(err) {
@@ -790,6 +792,21 @@ function checkApproval(user) {
         isApproved = false;
         refreshWriteAccess();
     });
+}
+
+// ---- 已通過審核的成員登入時，自動同步基本資料供管理員成員清單檢視 ----
+function syncApprovedMemberProfile(user) {
+    if (!user || !user.uid || !isApproved) return;
+    var customName = '';
+    try { customName = (localStorage.getItem('pikmin_custom_name') || '').trim(); } catch (e) {}
+    var payload = {
+        email: user.email || '',
+        displayName: user.displayName || '',
+        provider: getProviderLabel(user),
+        lastLoginAt: firebase.database.ServerValue.TIMESTAMP
+    };
+    if (customName) payload.profileName = customName;
+    database.ref('settings/memberProfiles/' + user.uid).update(payload).catch(function() {});
 }
 
 // ---- 使用者按「重新確認審核狀態」時呼叫（管理員剛通過後用）----
@@ -931,7 +948,7 @@ function refreshWriteAccess() {
     var fab = document.getElementById('main-fab');
     if (fab) fab.style.display = isApproved ? '' : 'none';
 
-    // 審核清單：只有擁有者看得到
+    // 審核清單與成員清單：只有擁有者看得到
     var approvalBox = document.getElementById('approval-list-container');
     if (approvalBox) {
         if (isOwner()) {
@@ -939,6 +956,15 @@ function refreshWriteAccess() {
             refreshApprovalList();
         } else {
             approvalBox.style.display = 'none';
+        }
+    }
+    var memberBox = document.getElementById('member-list-container');
+    if (memberBox) {
+        if (isOwner()) {
+            memberBox.style.display = '';
+            refreshMemberList();
+        } else {
+            memberBox.style.display = 'none';
         }
     }
     if (typeof updateImgbbSyncStatusUI === 'function') updateImgbbSyncStatusUI();
@@ -983,18 +1009,31 @@ function refreshApprovalList() {
     });
 }
 
-// ---- 擁有者按「通過」：寫入 approvedUsers，並從待審核清單移除 ----
+// ---- 擁有者按「通過」：寫入 approvedUsers，同步成員資料，並從待審核清單移除 ----
 function approveUser(uid) {
     if (!isOwner()) {
         alert('只有管理員可以審核。');
         return;
     }
     if (!uid) return;
-    database.ref('approvedUsers/' + uid).set(true).then(function() {
-        return database.ref('pendingUsers/' + uid).remove();
+    database.ref('pendingUsers/' + uid).once('value').catch(function() { return null; }).then(function(pendingSnap) {
+        var p = pendingSnap && pendingSnap.val() ? pendingSnap.val() : null;
+        return database.ref('approvedUsers/' + uid).set(true).then(function() {
+            var meta = { approvedAt: firebase.database.ServerValue.TIMESTAMP };
+            if (p) {
+                if (p.email) meta.email = p.email;
+                if (p.displayName) meta.displayName = p.displayName;
+                if (p.provider) meta.provider = p.provider;
+                if (p.createdAt) meta.createdAt = p.createdAt;
+            }
+            return database.ref('settings/memberProfiles/' + uid).update(meta).catch(function() {});
+        }).then(function() {
+            return database.ref('pendingUsers/' + uid).remove();
+        });
     }).then(function() {
         alert('已通過審核，對方重新整理頁面（或按「重新確認審核狀態」）後即可編輯。');
         refreshApprovalList();
+        refreshMemberList();
     }).catch(function(err) {
         alert('審核失敗：' + err.message);
     });
@@ -1011,8 +1050,104 @@ function rejectUser(uid) {
         return database.ref('approvedUsers/' + uid).remove();
     }).then(function() {
         refreshApprovalList();
+        refreshMemberList();
     }).catch(function(err) {
         alert('拒絕失敗：' + err.message);
+    });
+}
+
+// ---- 成員清單（僅擁有者可見）：列出已通過審核的所有成員 ----
+function refreshMemberList() {
+    var listEl = document.getElementById('member-list');
+    var countEl = document.getElementById('member-list-count');
+    if (!listEl) return;
+    if (!isOwner()) {
+        listEl.innerHTML = '';
+        if (countEl) countEl.textContent = '共 0 位成員';
+        return;
+    }
+    listEl.innerHTML = '<div style="font-size:12px;color:#64748b;">載入中…</div>';
+    Promise.all([
+        database.ref('approvedUsers').once('value'),
+        database.ref('settings/memberProfiles').once('value').catch(function() { return null; })
+    ]).then(function(results) {
+        var approvedMap = (results[0] && results[0].val()) || {};
+        var profilesMap = (results[1] && results[1].val()) || {};
+        var uids = Object.keys(approvedMap).filter(function(uid) {
+            return approvedMap[uid] === true;
+        });
+        if (countEl) countEl.textContent = '共 ' + uids.length + ' 位成員';
+        if (uids.length === 0) {
+            listEl.innerHTML = '<div style="font-size:12px;color:#64748b;">目前尚無已審核成員。</div>';
+            return;
+        }
+        uids.sort(function(a, b) {
+            var aOwner = OWNER_UIDS.indexOf(a) !== -1 ? 1 : 0;
+            var bOwner = OWNER_UIDS.indexOf(b) !== -1 ? 1 : 0;
+            if (aOwner !== bOwner) return bOwner - aOwner;
+            var pa = profilesMap[a] || {};
+            var pb = profilesMap[b] || {};
+            var ta = pa.lastLoginAt || pa.approvedAt || 0;
+            var tb = pb.lastLoginAt || pb.approvedAt || 0;
+            if (ta !== tb) return tb - ta;
+            return a.localeCompare(b);
+        });
+        var html = '<div class="member-list-grid">';
+        uids.forEach(function(uid) {
+            var p = profilesMap[uid] || {};
+            var isOwnerUid = OWNER_UIDS.indexOf(uid) !== -1;
+            var isSelf = currentAuthUser && currentAuthUser.uid === uid;
+            var primaryName = p.profileName || p.displayName || p.email || (isSelf && (currentAuthUser.displayName || currentAuthUser.email)) || '未記錄名稱';
+            var subParts = [];
+            if (p.profileName && p.displayName && p.profileName !== p.displayName) subParts.push(p.displayName);
+            if (p.email) subParts.push(p.email);
+            if (p.provider) subParts.push(p.provider);
+            if (p.lastLoginAt) subParts.push('最後登入：' + new Date(p.lastLoginAt).toLocaleString('zh-TW'));
+            else if (p.approvedAt) subParts.push('審核通過：' + new Date(p.approvedAt).toLocaleString('zh-TW'));
+            var metaText = subParts.length > 0
+                ? subParts.join(' · ')
+                : '尚未同步帳號資訊（對方下次登入時自動補齊）';
+
+            html += '<div class="member-item">'
+                + '<div class="member-item-head">'
+                + '<div class="member-item-name">' + escapeHtml(primaryName) + (isSelf ? ' <span class="member-self-tag">（你）</span>' : '') + '</div>'
+                + '<span class="member-role-badge' + (isOwnerUid ? ' owner' : '') + '">' + (isOwnerUid ? '👑 管理員' : '✅ 已審核') + '</span>'
+                + '</div>'
+                + '<div class="member-item-meta">' + escapeHtml(metaText) + '</div>'
+                + '<div class="member-item-uid">UID：' + escapeHtml(uid) + '</div>';
+            if (!isOwnerUid) {
+                html += '<div class="member-item-actions">'
+                    + '<button type="button" class="settings-btn settings-btn-sm member-btn-revoke" onclick="revokeMember(\'' + escapeHtml(uid) + '\')">移除編輯權限</button>'
+                    + '</div>';
+            }
+            html += '</div>';
+        });
+        html += '</div>';
+        listEl.innerHTML = html;
+    }).catch(function(err) {
+        console.log('讀取成員清單失敗:', err);
+        if (countEl) countEl.textContent = '讀取失敗';
+        listEl.innerHTML = '<div style="font-size:12px;color:#dc2626;">讀取成員清單失敗，請確認 Firebase 規則允許管理員讀取 approvedUsers，或按「重新整理」再試一次。</div>';
+    });
+}
+
+// ---- 擁有者移除成員編輯權限（從 approvedUsers 移除）----
+function revokeMember(uid) {
+    if (!isOwner()) {
+        alert('只有管理員可以管理成員權限。');
+        return;
+    }
+    if (!uid) return;
+    if (OWNER_UIDS.indexOf(uid) !== -1) {
+        alert('無法移除管理員帳號的權限。');
+        return;
+    }
+    if (!confirm('確定要移除這位成員的編輯權限嗎？\n\n移除後對方將變為僅可瀏覽，下次登入需重新等待審核。')) return;
+    database.ref('approvedUsers/' + uid).remove().then(function() {
+        refreshMemberList();
+        refreshApprovalList();
+    }).catch(function(err) {
+        alert('移除失敗：' + err.message);
     });
 }
 
@@ -15882,6 +16017,52 @@ const distKey = `${cityName}__${distName}`;
             if (loader) loader.style.display = isLoading ? 'block' : 'none';
         }
 
+        function applyRemoteScratchpadSnap(snap, forceUpdate = false) {
+            if (!sharedResultText || !cloudSyncStatus) return;
+            const data = snap.val();
+            const remoteText = (data && typeof data.text === 'string') ? data.text : '';
+            if (forceUpdate || !isLocalUpdatingCloud || document.activeElement !== sharedResultText) {
+                if (sharedResultText.value !== remoteText) {
+                    sharedResultText.value = remoteText;
+                }
+            }
+            if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+            isLocalUpdatingCloud = false;
+            if (data && data.updatedAt) {
+                const d = new Date(data.updatedAt);
+                const timeStr = [d.getHours(), d.getMinutes(), d.getSeconds()]
+                    .map(n => String(n).padStart(2, '0')).join(':');
+                cloudSyncStatus.innerText = '🟢 已同步 (' + timeStr + ')';
+                cloudSyncStatus.style.color = '#059669';
+            } else {
+                cloudSyncStatus.innerText = '🟢 已連線 (尚無資料)';
+                cloudSyncStatus.style.color = '#059669';
+            }
+        }
+
+        window.ocrToolRefreshShared = function(silent = false) {
+            window.initOcrToolIfNeeded();
+            if (!scratchpadRef) return;
+            if (typeof database !== 'undefined' && typeof database.goOnline === 'function') {
+                try { database.goOnline(); } catch (e) {}
+            }
+            if (!silent && cloudSyncStatus) {
+                cloudSyncStatus.innerText = '⏳ 同步中...';
+                cloudSyncStatus.style.color = '#0284c7';
+            }
+            scratchpadRef.once('value').then((snap) => {
+                // 手動點擊時強制覆寫最新雲端內容；背景喚醒時若使用者沒在打字才更新
+                const force = !silent || !sharedInputTimer;
+                applyRemoteScratchpadSnap(snap, force);
+            }).catch(() => {
+                isLocalUpdatingCloud = false;
+                if (!silent && cloudSyncStatus) {
+                    cloudSyncStatus.innerText = '⚠️ 雲端連線異常';
+                    cloudSyncStatus.style.color = '#dc2626';
+                }
+            });
+        };
+
         window.initOcrToolIfNeeded = function() {
             // 預先在背景載入 Tesseract.js，並啟動 Firebase 暫存區監聽
             ensureTesseractLoaded().catch(() => {});
@@ -15900,29 +16081,23 @@ const distKey = `${cityName}__${distName}`;
             if (typeof database !== 'undefined' && sharedResultText && cloudSyncStatus) {
                 scratchpadRef = database.ref('ocrScratchpad');
                 scratchpadRef.on('value', (snap) => {
-                    const data = snap.val();
-                    const remoteText = (data && typeof data.text === 'string') ? data.text : '';
-                    if (!isLocalUpdatingCloud || document.activeElement !== sharedResultText) {
-                        if (sharedResultText.value !== remoteText) {
-                            sharedResultText.value = remoteText;
-                        }
-                    }
-                    if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
-                    isLocalUpdatingCloud = false;
-                    if (data && data.updatedAt) {
-                        const d = new Date(data.updatedAt);
-                        const timeStr = [d.getHours(), d.getMinutes(), d.getSeconds()]
-                            .map(n => String(n).padStart(2, '0')).join(':');
-                        cloudSyncStatus.innerText = '🟢 已同步 (' + timeStr + ')';
-                        cloudSyncStatus.style.color = '#059669';
-                    } else {
-                        cloudSyncStatus.innerText = '🟢 已連線 (尚無資料)';
-                        cloudSyncStatus.style.color = '#059669';
-                    }
+                    applyRemoteScratchpadSnap(snap, false);
                 }, () => {
+                    isLocalUpdatingCloud = false;
                     cloudSyncStatus.innerText = '⚠️ 雲端連線異常';
                     cloudSyncStatus.style.color = '#dc2626';
                 });
+
+                // 手機／分頁從背景切回或網路恢復時，主動喚醒 Firebase 連線並拉取最新暫存區
+                const handleResumeSync = () => {
+                    if (document.visibilityState && document.visibilityState !== 'visible') return;
+                    if (sharedInputTimer) return;
+                    const ocrView = document.getElementById('view-ocr');
+                    if (ocrView && !ocrView.classList.contains('active')) return;
+                    window.ocrToolRefreshShared(true);
+                };
+                document.addEventListener('visibilitychange', handleResumeSync);
+                window.addEventListener('online', handleResumeSync);
             }
         };
 
@@ -16205,6 +16380,7 @@ const distKey = `${cityName}__${distName}`;
                     setTimeout(() => { statusEl.innerText = orig; }, 2000);
                 }
             }).catch(() => {
+                isLocalUpdatingCloud = false;
                 if (cloudSyncStatus) {
                     cloudSyncStatus.innerText = '❌ 同步失敗';
                     cloudSyncStatus.style.color = '#dc2626';
@@ -16219,6 +16395,7 @@ const distKey = `${cityName}__${distName}`;
             }
             if (sharedInputTimer) clearTimeout(sharedInputTimer);
             sharedInputTimer = setTimeout(() => {
+                sharedInputTimer = null;
                 if (sharedResultText) saveToCloud(sharedResultText.value);
             }, 450);
         };
