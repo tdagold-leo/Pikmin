@@ -1997,18 +1997,22 @@ auth.onAuthStateChanged(function(user) {
             if (currentMode === 'mushroom') {
                 submitBtn.style.background = 'linear-gradient(135deg, #16a34a, #15803d)';
                 submitBtn.style.boxShadow = '0 4px 14px rgba(22, 163, 74, 0.35)';
+                submitBtn.style.color = 'white';
                 submitBtn.innerText = '➕ 新增巨菇';
             } else if (currentMode === 'goldbasin') {
                 submitBtn.style.background = 'linear-gradient(135deg, #d97706, #b45309)';
                 submitBtn.style.boxShadow = '0 4px 14px rgba(217, 119, 6, 0.35)';
+                submitBtn.style.color = 'white';
                 submitBtn.innerText = '➕ 新增特殊金盆';
             } else if (currentMode === 'postcard') {
                 submitBtn.style.background = 'linear-gradient(135deg, #0284c7, #0369a1)';
                 submitBtn.style.boxShadow = '0 4px 14px rgba(2, 132, 199, 0.35)';
+                submitBtn.style.color = 'white';
                 submitBtn.innerText = '➕ 新增明信片';
             } else if (currentMode === 'landmark') {
                 submitBtn.style.background = 'linear-gradient(135deg, #4f46e5, #4338ca)';
                 submitBtn.style.boxShadow = '0 4px 14px rgba(79, 70, 229, 0.35)';
+                submitBtn.style.color = 'white';
                 submitBtn.innerText = '➕ 新增純點';
             }
             updateMushroomAddBtnReady();
@@ -2018,33 +2022,55 @@ auth.onAuthStateChanged(function(user) {
         if (addModal) addModal.style.display = 'flex';
     }
     
-    // 巨菇新增頁：偵測到名稱、座標、國家、城市（含自動帶入）皆已填寫時，按鈕變色提示可新增
+    // 巨菇／明信片新增頁：偵測核心欄位（含自動帶入／上傳）皆已填寫時，按鈕變色提示可新增
     function updateMushroomAddBtnReady() {
         const btn = document.getElementById('add-submit-btn');
-        if (!btn || currentMode !== 'mushroom') return;
-        const nameEl = document.getElementById('name');
-        const coordsEl = document.getElementById('coords');
-        const countryEl = document.getElementById('country');
-        const cityEl = document.getElementById('city');
-        const ready = !!(nameEl && coordsEl && countryEl && cityEl &&
-            nameEl.value.trim() && extractCoordsFromAnyText(coordsEl.value) && countryEl.value.trim() && cityEl.value.trim());
-        if (ready) {
-            if (window._mushUpdateTargetId) {
-                btn.style.background = 'linear-gradient(135deg, #0284c7, #0369a1)';
-                btn.style.boxShadow = '0 0 0 3px rgba(14, 165, 233, 0.35), 0 4px 14px rgba(2, 132, 199, 0.45)';
-                btn.style.color = 'white';
-                btn.innerText = '🔄 更新現有巨菇';
+        if (!btn) return;
+        if (currentMode === 'mushroom') {
+            const nameEl = document.getElementById('name');
+            const coordsEl = document.getElementById('coords');
+            const countryEl = document.getElementById('country');
+            const cityEl = document.getElementById('city');
+            const ready = !!(nameEl && coordsEl && countryEl && cityEl &&
+                nameEl.value.trim() && extractCoordsFromAnyText(coordsEl.value) && countryEl.value.trim() && cityEl.value.trim());
+            if (ready) {
+                if (window._mushUpdateTargetId) {
+                    btn.style.background = 'linear-gradient(135deg, #0284c7, #0369a1)';
+                    btn.style.boxShadow = '0 0 0 3px rgba(14, 165, 233, 0.35), 0 4px 14px rgba(2, 132, 199, 0.45)';
+                    btn.style.color = 'white';
+                    btn.innerText = '🔄 更新現有巨菇';
+                } else {
+                    btn.style.background = 'linear-gradient(135deg, #16a34a, #15803d)';
+                    btn.style.boxShadow = '0 0 0 3px rgba(34, 197, 94, 0.35), 0 4px 14px rgba(22, 163, 74, 0.5)';
+                    btn.style.color = 'white';
+                    btn.innerText = '✅ 新增巨菇';
+                }
             } else {
+                btn.style.background = '#cbd5e1';
+                btn.style.boxShadow = 'none';
+                btn.style.color = '#64748b';
+                btn.innerText = window._mushUpdateTargetId ? '🔄 更新現有巨菇' : '➕ 新增巨菇';
+            }
+        } else if (currentMode === 'postcard') {
+            const nameEl = document.getElementById('post-name');
+            const coordsEl = document.getElementById('post-coords');
+            const countryEl = document.getElementById('post-country');
+            const cityEl = document.getElementById('post-city');
+            const imageEl = document.getElementById('post-image');
+            const ready = !!(nameEl && coordsEl && countryEl && cityEl && imageEl &&
+                nameEl.value.trim() && extractCoordsFromAnyText(coordsEl.value) &&
+                countryEl.value.trim() && cityEl.value.trim() && imageEl.value.trim());
+            if (ready) {
                 btn.style.background = 'linear-gradient(135deg, #16a34a, #15803d)';
                 btn.style.boxShadow = '0 0 0 3px rgba(34, 197, 94, 0.35), 0 4px 14px rgba(22, 163, 74, 0.5)';
                 btn.style.color = 'white';
-                btn.innerText = '✅ 新增巨菇';
+                btn.innerText = '✅ 新增明信片';
+            } else {
+                btn.style.background = '#cbd5e1';
+                btn.style.boxShadow = 'none';
+                btn.style.color = '#64748b';
+                btn.innerText = '➕ 新增明信片';
             }
-        } else {
-            btn.style.background = '#cbd5e1';
-            btn.style.boxShadow = 'none';
-            btn.style.color = '#64748b';
-            btn.innerText = window._mushUpdateTargetId ? '🔄 更新現有巨菇' : '➕ 新增巨菇';
         }
     }
     // 座標/名稱可能由 OCR、貼上或自動填入以程式方式寫入（不觸發 input 事件），故用輕量輪詢
