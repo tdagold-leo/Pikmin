@@ -5594,10 +5594,44 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
 }
 
 /* 管理員成員清單 */
-.member-list-toolbar {
+.member-list-summary {
     justify-content: space-between;
+    cursor: pointer;
+    list-style: none;
+    outline: none;
+    border-bottom: none;
+}
+.member-list-collapse[open] .member-list-summary {
+    border-bottom: 1px solid #bbf7d0;
+}
+.member-list-summary::-webkit-details-marker {
+    display: none;
+}
+.member-list-summary:focus-visible {
+    outline: 2px solid #0ea5e9;
+    outline-offset: -2px;
+}
+.member-list-summary-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.member-list-summary-right {
+    display: flex;
     align-items: center;
     gap: 8px;
+    flex-shrink: 0;
+}
+.member-list-chevron::after {
+    content: '展開 ▾';
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #047857;
+    white-space: nowrap;
+}
+.member-list-collapse[open] .member-list-chevron::after {
+    content: '收合 ▴';
 }
 .member-count-badge {
     display: inline-flex;

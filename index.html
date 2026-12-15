@@ -40,7 +40,7 @@
 
     <!-- 引入 OpenCC-js 用於簡轉繁 -->
     <script src="https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js"></script>
-    <link rel="stylesheet" href="css/style.css?v=202612150350">
+    <link rel="stylesheet" href="css/style.css?v=202612160357">
     <script src="https://unpkg.com/@googlemaps/markerclusterer/dist/index.min.js"></script>
 </head>
 <body>
@@ -441,23 +441,28 @@
                     </div>
                 </div>
 
-                <!-- 成員清單（僅擁有者可見）：顯示已通過審核的成員與權限管理 -->
-                <div class="settings-card settings-card-full" id="member-list-container" style="display:none;">
-                    <div class="settings-card-header success">
-                        <span class="settings-card-icon">👥</span>
-                        <div>
-                            <div class="settings-card-title">成員清單</div>
-                            <div class="settings-card-subtitle">僅管理員可見，檢視已通過審核的成員與編輯權限</div>
+                <!-- 成員清單（僅擁有者可見，預設收疊）：顯示已通過審核的成員與權限管理 -->
+                <details class="settings-card settings-card-full member-list-collapse" id="member-list-container" style="display:none;">
+                    <summary class="settings-card-header success member-list-summary">
+                        <div class="member-list-summary-left">
+                            <span class="settings-card-icon">👥</span>
+                            <div>
+                                <div class="settings-card-title">成員清單</div>
+                                <div class="settings-card-subtitle">僅管理員可見，檢視已通過審核的成員與編輯權限</div>
+                            </div>
                         </div>
-                    </div>
-                    <div class="settings-card-body">
-                        <div class="settings-card-toolbar member-list-toolbar">
+                        <div class="member-list-summary-right">
                             <span id="member-list-count" class="member-count-badge">共 0 位成員</span>
+                            <span class="member-list-chevron"></span>
+                        </div>
+                    </summary>
+                    <div class="settings-card-body">
+                        <div class="settings-card-toolbar">
                             <button type="button" class="settings-btn settings-btn-sm auth-btn-muted" onclick="refreshMemberList()">重新整理</button>
                         </div>
                         <div id="member-list"></div>
                     </div>
-                </div>
+                </details>
 
                 <!-- 個人資料設定 -->
                 <div class="settings-card">
@@ -2329,7 +2334,7 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     <script src="js/family-data.js?v=202612052116"></script>
-    <script>const APP_VERSION = "2026.12.15.0350";</script>
+    <script>const APP_VERSION = "2026.12.16.0357";</script>
     <script src="js/main.js?v=202612150350"></script>
     <script src="js/autofill.js?v=202612101830"></script>
 </body>
