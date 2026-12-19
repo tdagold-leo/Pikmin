@@ -40,7 +40,7 @@
 
     <!-- 引入 OpenCC-js 用於簡轉繁 -->
     <script src="https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js"></script>
-    <link rel="stylesheet" href="css/style.css?v=202612160357">
+    <link rel="stylesheet" href="css/style.css?v=202612191855">
     <script src="https://unpkg.com/@googlemaps/markerclusterer/dist/index.min.js"></script>
 </head>
 <body>
@@ -992,9 +992,12 @@
                         </div>
 
                         <div style="display:flex; flex-direction:column; gap:6px; padding-top:8px; border-top:1px dashed #e2e8f0;">
-                            <label style="font-size:11.5px; color:#0369a1; font-weight:700; display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
-                                <input type="checkbox" id="ocrtool-auto-sync-check" onchange="ocrToolSaveAutoSyncPref()" checked> 辨識完自動追加至通用暫存區
-                            </label>
+                            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                                <label style="font-size:11.5px; color:#0369a1; font-weight:700; display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+                                    <input type="checkbox" id="ocrtool-auto-sync-check" onchange="ocrToolSaveAutoSyncPref()" checked> 辨識完自動追加至暫存區
+                                </label>
+                                <span id="ocrtool-target-badge" class="ocr-target-badge">寫入：暫存 1</span>
+                            </div>
                             <div style="display: flex; gap: 6px;">
                                 <button type="button" onclick="ocrToolAppendToShared(false)" style="flex: 1; padding: 7px; border-radius: 8px; font-weight: 700; cursor: pointer; background:#f0f9ff; color:#0284c7; border:1px solid #bae6fd; font-size:12px;">➕ 追加至暫存區</button>
                                 <button type="button" onclick="ocrToolOverwriteShared()" style="flex: 1; padding: 7px; border-radius: 8px; font-weight: 700; cursor: pointer; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-size:12px;">⬆️ 覆蓋至暫存區</button>
@@ -1002,7 +1005,7 @@
                         </div>
                     </div>
 
-                    <!-- 右側：通用座標暫存區 (跨裝置即時同步) -->
+                    <!-- 右側：通用座標暫存區 (跨裝置即時同步，支援多分頁) -->
                     <div class="ocr-panel ocr-panel-shared">
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
                             <div style="display:flex; align-items:center; gap:6px;">
@@ -1014,7 +1017,17 @@
                                 <button type="button" onclick="ocrToolRefreshShared()" title="立即從雲端拉取最新暫存區資料" style="background:#f0f9ff; color:#0369a1; border:1px solid #bae6fd; border-radius:6px; padding:2px 7px; font-size:11px; font-weight:700; cursor:pointer; line-height:1.4;">🔄 同步</button>
                             </div>
                         </div>
-                        <div style="font-size:11px; color:#64748b;">所有裝置即時同步，支援直接編輯或貼上座標</div>
+                        <div class="ocr-scratchpad-tabs-bar">
+                            <div id="ocrtool-scratchpad-tabs" class="ocr-scratchpad-tabs" role="tablist"></div>
+                            <button type="button" id="ocrtool-add-scratchpad-btn" class="ocr-tab-add-btn" onclick="ocrToolAddScratchpad()" title="新增暫存區（最多 5 個）">＋</button>
+                        </div>
+                        <div class="ocr-scratchpad-subbar">
+                            <span style="font-size:11px; color:#64748b;">雙擊標籤可改名，所有裝置即時同步</span>
+                            <div class="ocr-scratchpad-subactions">
+                                <button type="button" class="ocr-mini-link" onclick="ocrToolRenameScratchpad()" title="重新命名目前暫存區">✏️ 改名</button>
+                                <button type="button" id="ocrtool-del-scratchpad-btn" class="ocr-mini-link danger" onclick="ocrToolDeleteScratchpad()" style="display:none;" title="刪除此暫存區">刪除</button>
+                            </div>
+                        </div>
 
                         <textarea id="ocrtool-shared-result-text" placeholder="此處座標即時同步至所有裝置..." oninput="ocrToolOnSharedInput(); updateOcrCounts();" style="width: 100%; height: 170px; padding: 10px 12px; border-radius: 10px; border: 1px solid #93c5fd; background: #ffffff; font-family: monospace; font-size: 13px; resize: vertical; outline: none; box-sizing: border-box;"></textarea>
 
@@ -1189,8 +1202,8 @@
             <!-- 資料來源切換 -->
             <div style="background:rgba(255,255,255,0.96); padding:5px 8px; border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,0.18); display:flex; gap:5px; align-items:center;">
                 <button id="map-layer-mushroom" onclick="toggleMapLayer('mushroom')" class="map-layer-btn active" title="顯示巨菇">🍄</button>
-                <button id="map-layer-postcard" onclick="toggleMapLayer('postcard')" class="map-layer-btn active" title="顯示明信片">🖼️</button>
-                <button id="map-layer-landmark" onclick="toggleMapLayer('landmark')" class="map-layer-btn active" title="顯示純點">📍</button>
+                <button id="map-layer-postcard" onclick="toggleMapLayer('postcard')" class="map-layer-btn" title="顯示明信片">🖼️</button>
+                <button id="map-layer-landmark" onclick="toggleMapLayer('landmark')" class="map-layer-btn" title="顯示純點">📍</button>
                 <button id="map-layer-coco" onclick="toggleMapLayer('coco')" class="map-layer-btn" title="顯示 CoCo 聯名金盆 (點擊開啟)">🧋</button>
                 <button id="map-layer-family" onclick="toggleMapLayer('family')" class="map-layer-btn" title="顯示全家聯名金盆 (點擊開啟)">🏪</button>
             </div>
@@ -1228,28 +1241,41 @@
 
     <!-- Edit Area -->
     <div id="route-edit-area" style="background:#f8fafc; padding:8px; border-radius:8px; border:1px solid #e2e8f0;">
-        <div style="font-size:11px; color:#64748b; font-weight:bold; margin-bottom:6px;">🛠️ 編輯區</div>
-        
-        <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
-            <button id="route-draw-btn" class="btn-sm btn-default" onclick="toggleRouteDrawMode()" style="flex:1; padding:4px 6px; font-size:11px; border-radius:4px; font-weight:bold; border:1px solid #94a3b8; color:#334155; line-height:1.2;">🖍️ 開始在地圖上<br><span style="font-size:10px;font-weight:normal;color:#64748b;">點擊連線</span></button>
-            <button class="btn-sm btn-default" onclick="clearCurrentRoute()" style="padding:4px 6px; font-size:11px; border-radius:4px; color:#ef4444; border-color:#fca5a5; background:#fef2f2;">❌ 清除</button>
+        <div id="route-hint" style="font-size:11px; color:#0369a1; background:#e0f2fe; border-radius:6px; padding:5px 8px; margin-bottom:8px; line-height:1.4;">💡 上傳檔案、載入雲端路線，或畫一條新路線</div>
+
+        <div id="route-sec-edit">
+            <div style="font-size:11px; color:#64748b; font-weight:bold; margin-bottom:4px;">① 編輯節點</div>
+            <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:8px;">
+                <button id="route-draw-btn" class="btn-sm btn-default" onclick="toggleRouteDrawMode()" style="flex:1.5; padding:5px 6px; font-size:11px; border-radius:4px; font-weight:bold; border:1px solid #94a3b8; color:#334155; line-height:1.2;">🖍️ 開始繪製</button>
+                <button id="btn-route-undo" class="btn-sm btn-default" onclick="undoLastRoutePoint()" title="移除最後一個節點" style="flex:1; padding:5px 6px; font-size:11px; border-radius:4px; border:1px solid #94a3b8; color:#334155;">↩ 復原</button>
+                <button id="btn-route-clear" class="btn-sm btn-default" onclick="clearCurrentRoute()" title="只清掉地圖上的線，不影響雲端" style="flex:1; padding:5px 6px; font-size:11px; border-radius:4px; color:#64748b; border-color:#cbd5e1; background:#fff;">🧹 清空</button>
+            </div>
         </div>
 
-        <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
-            <button id="btn-cloud-rename" class="btn-sm btn-default" onclick="renameCurrentCloudRoute()" style="flex:1; padding:4px 6px; font-size:11px; border-radius:4px; color:#d97706; border-color:#fcd34d; background:#fffbeb;" disabled>✏️ 改名</button>
-            <button id="btn-cloud-delete" class="btn-sm btn-default" onclick="deleteCurrentCloudRoute()" style="flex:1; padding:4px 6px; font-size:11px; border-radius:4px; color:#ef4444; border-color:#fca5a5; background:#fef2f2;" disabled>🗑️ 刪除</button>
-            <button id="btn-cloud-save" class="btn-sm btn-primary" onclick="updateRouteToCloud()" style="flex:1.5; padding:4px 6px; font-size:11px; border-radius:4px; background:#f59e0b; border-color:#d97706; color:#fff; font-weight:bold;" disabled>💾 儲存</button>
+        <div id="route-sec-cloud">
+            <div style="font-size:11px; color:#64748b; font-weight:bold; margin-bottom:4px;">② 雲端分享</div>
+            <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
+                <button id="btn-cloud-save" class="btn-sm btn-primary" onclick="updateRouteToCloud()" style="flex:2; padding:5px 6px; font-size:11px; border-radius:4px; background:#f59e0b; border-color:#d97706; color:#fff; font-weight:bold;" disabled>💾 儲存</button>
+                <button id="btn-cloud-rename" class="btn-sm btn-default" onclick="renameCurrentCloudRoute()" style="flex:1; padding:5px 6px; font-size:11px; border-radius:4px; color:#d97706; border-color:#fcd34d; background:#fffbeb;" disabled>✏️ 改名</button>
+            </div>
+            <details id="route-danger-zone" style="margin-bottom:8px;">
+                <summary style="font-size:10px; color:#94a3b8; cursor:pointer;">⚠️ 進階</summary>
+                <button id="btn-cloud-delete" class="btn-sm btn-default" onclick="deleteCurrentCloudRoute()" style="width:100%; margin-top:4px; padding:5px 6px; font-size:11px; border-radius:4px; color:#ef4444; border-color:#fca5a5; background:#fef2f2;" disabled>🗑️ 刪除雲端路線</button>
+            </details>
         </div>
 
-        <div style="display:flex; gap:4px;">
-            <select id="route-export-format" style="flex:1; border:1px solid #cbd5e1; border-radius:4px; font-size:11px; padding:0 2px; outline:none; cursor:pointer; min-width:0;">
-                <option value="gpx">GPX</option>
-                <option value="kml">KML</option>
-                <option value="json">JSON</option>
-                <option value="csv">CSV</option>
-                <option value="txt">TXT</option>
-            </select>
-            <button id="btn-route-download" class="btn-sm btn-default" onclick="downloadCurrentRoute()" style="flex:2; padding:4px 6px; font-size:11px; border-radius:4px; font-weight:bold; border:1px solid #94a3b8;" disabled>⬇️ 下載檔案</button>
+        <div id="route-sec-export">
+            <div style="font-size:11px; color:#64748b; font-weight:bold; margin-bottom:4px;">③ 匯出檔案</div>
+            <div style="display:flex; gap:4px;">
+                <select id="route-export-format" style="flex:1; border:1px solid #cbd5e1; border-radius:4px; font-size:11px; padding:0 2px; outline:none; cursor:pointer; min-width:0;">
+                    <option value="gpx">GPX</option>
+                    <option value="kml">KML</option>
+                    <option value="json">JSON</option>
+                    <option value="csv">CSV</option>
+                    <option value="txt">TXT</option>
+                </select>
+                <button id="btn-route-download" class="btn-sm btn-default" onclick="downloadCurrentRoute()" style="flex:2; padding:5px 6px; font-size:11px; border-radius:4px; font-weight:bold; border:1px solid #94a3b8;" disabled>⬇️ 下載</button>
+            </div>
         </div>
     </div>
 </div>
@@ -1302,7 +1328,12 @@
             <span class="nav-icon">⚙️</span>
             <span>設定</span>
         </button>
+        <button type="button" class="nav-item nav-item-action" id="nav-copy-scratchpad" onclick="quickCopyScratchpad(this)" title="一鍵複製暫存區（長按可切換）">
+            <span class="nav-icon">📋</span>
+            <span>複製暫存</span>
+        </button>
     </nav>
+    <div id="nav-scratchpad-menu" class="nav-scratchpad-menu" style="display:none;" role="menu"></div>
 
     <button id="main-fab" class="fab" onclick="openAddModal()">+</button>
 
@@ -2334,8 +2365,8 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     <script src="js/family-data.js?v=202612052116"></script>
-    <script>const APP_VERSION = "2026.12.16.0357";</script>
-    <script src="js/main.js?v=202612150350"></script>
+    <script>const APP_VERSION = "2026.12.19.1855";</script>
+    <script src="js/main.js?v=202612191855"></script>
     <script src="js/autofill.js?v=202612101830"></script>
 </body>
 </html>

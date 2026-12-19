@@ -1297,6 +1297,7 @@ auth.onAuthStateChanged(function(user) {
         const panel = document.getElementById('route-panel');
         if (panel.style.display === 'none' || panel.style.display === '') {
             panel.style.display = 'block';
+            updateRouteStatus();
             
             panel.style.left = '0px';
             
@@ -1334,6 +1335,12 @@ auth.onAuthStateChanged(function(user) {
             routeMarkers = [];
         }
         routeCoordinates = [];
+        updateRouteStatus();
+    };
+
+    window.undoLastRoutePoint = function() {
+        if (routeCoordinates.length === 0) return;
+        routeCoordinates.pop();
         updateRouteStatus();
     };
 
@@ -1405,13 +1412,35 @@ auth.onAuthStateChanged(function(user) {
         const drawBtn = document.getElementById('route-draw-btn');
         if (drawBtn) {
             if (window.isRouteDrawMode) {
-                drawBtn.innerHTML = '🖍️ 結束編輯<br><span style="font-size:10px;font-weight:normal;color:#64748b;">(停止連線)</span>';
+                drawBtn.innerHTML = '✔ 完成繪製';
                 drawBtn.style.background = '#e0f2fe';
             } else {
-                drawBtn.innerHTML = '🖍️ 開始在地圖上<br><span style="font-size:10px;font-weight:normal;color:#64748b;">點擊連線</span>';
+                drawBtn.innerHTML = routeCoordinates.length > 0 ? '🖍️ 繼續繪製' : '🖍️ 開始繪製';
                 drawBtn.style.background = '#f8fafc';
             }
         }
+
+        // 依狀態顯示提示與按鈕區塊
+        const hasAnyRoute = routeCoordinates.length > 0;
+        const hintEl = document.getElementById('route-hint');
+        if (hintEl) {
+            if (window.isRouteDrawMode) {
+                hintEl.innerText = '💡 繪製中：點擊地圖新增節點，完成後按「✔ 完成繪製」';
+            } else if (window.currentCloudRoute) {
+                hintEl.innerText = '💡 已載入雲端路線，修改後請按「儲存」更新至雲端';
+            } else if (hasAnyRoute) {
+                hintEl.innerText = '💡 尚未儲存到雲端，可按「分享至雲端」或直接下載檔案';
+            } else {
+                hintEl.innerText = '💡 上傳檔案、載入雲端路線，或畫一條新路線';
+            }
+        }
+        const showEl = (id, show) => { const el = document.getElementById(id); if (el) el.style.display = show ? '' : 'none'; };
+        showEl('route-sec-edit', hasAnyRoute || window.isRouteDrawMode);
+        showEl('route-sec-cloud', hasAnyRoute);
+        showEl('route-sec-export', hasAnyRoute);
+        showEl('route-danger-zone', !!window.currentCloudRoute);
+        const undoBtn = document.getElementById('btn-route-undo');
+        if (undoBtn) undoBtn.disabled = !hasAnyRoute;
         
         if (routePolyline) {
             routePolyline.setMap(null);
@@ -1841,7 +1870,7 @@ auth.onAuthStateChanged(function(user) {
         if (!requireApproved('刪除')) return;
         if (!window.currentCloudRoute) return;
         const key = window.currentCloudRoute.key;
-        if (confirm('確定要刪除這條分享的路線嗎？')) {
+        if (confirm('確定要刪除雲端路線「' + (window.currentCloudRoute.name || '未命名') + '」嗎？此動作無法復原。')) {
             dbRef('routes/' + key).remove();
             clearCurrentRoute();
         }
@@ -15990,12 +16019,278 @@ const distKey = `${cityName}__${distName}`;
         const sortSelect = document.getElementById('ocrtool-sort-select');
         const dedupeCheck = document.getElementById('ocrtool-dedupe-check');
         const autoSyncCheck = document.getElementById('ocrtool-auto-sync-check');
+        const tabsEl = document.getElementById('ocrtool-scratchpad-tabs');
+        const addTabBtn = document.getElementById('ocrtool-add-scratchpad-btn');
+        const delTabBtn = document.getElementById('ocrtool-del-scratchpad-btn');
+        const targetBadgeEl = document.getElementById('ocrtool-target-badge');
+        const navCopyBtnEl = document.getElementById('nav-copy-scratchpad');
+        const navMenuEl = document.getElementById('nav-scratchpad-menu');
+
+        const MAX_SCRATCHPADS = 5;
+        const SCRATCHPAD_ACTIVE_KEY = 'pikmin_scratchpad_active';
 
         let tesseractPromise = null;
         let ocrScratchpadInitialized = false;
         let scratchpadRef = null;
+        let scratchpadValueHandler = null;
         let isLocalUpdatingCloud = false;
         let sharedInputTimer = null;
+
+        let scratchpadMeta = { order: ['main'], names: { main: '暫存 1' } };
+        let activeScratchpadId = 'main';
+        try {
+            const savedActive = localStorage.getItem(SCRATCHPAD_ACTIVE_KEY);
+            if (savedActive) activeScratchpadId = savedActive;
+        } catch (e) {}
+        let scratchpadCache = { main: '' };
+        let scratchpadCacheLoaded = false;
+
+        function getScratchpadRef(id) {
+            if (typeof database === 'undefined') return null;
+            return (id === 'main' || !id)
+                ? database.ref('ocrScratchpad')
+                : database.ref('ocrScratchpad/tabs/' + id);
+        }
+
+        function getScratchpadName(id) {
+            if (scratchpadMeta.names && scratchpadMeta.names[id]) return scratchpadMeta.names[id];
+            return id === 'main' ? '暫存 1' : id;
+        }
+
+        function countScratchpadLines(text) {
+            if (!text || typeof text !== 'string') return 0;
+            return text.split('\n').filter(l => l.trim()).length;
+        }
+
+        function normalizeScratchpadMeta(raw) {
+            const order = [];
+            const names = {};
+            const rawOrder = (raw && Array.isArray(raw.order)) ? raw.order : [];
+            const rawNames = (raw && raw.names && typeof raw.names === 'object') ? raw.names : {};
+
+            if (rawOrder.indexOf('main') === -1) order.push('main');
+            rawOrder.forEach((id) => {
+                if (typeof id === 'string' && id && order.indexOf(id) === -1 && order.length < MAX_SCRATCHPADS) {
+                    order.push(id);
+                }
+            });
+            order.forEach((id, idx) => {
+                const n = typeof rawNames[id] === 'string' ? rawNames[id].trim() : '';
+                names[id] = n || (id === 'main' ? '暫存 1' : ('暫存 ' + (idx + 1)));
+            });
+            return { order, names };
+        }
+
+        function updateTargetIndicators() {
+            const name = getScratchpadName(activeScratchpadId);
+            if (targetBadgeEl) targetBadgeEl.textContent = '寫入：' + name;
+            if (delTabBtn) delTabBtn.style.display = activeScratchpadId === 'main' ? 'none' : '';
+            if (addTabBtn) addTabBtn.disabled = scratchpadMeta.order.length >= MAX_SCRATCHPADS;
+            if (navCopyBtnEl) navCopyBtnEl.title = '一鍵複製：' + name + '（長按可切換）';
+        }
+
+        function renderScratchpadTabs() {
+            if (!tabsEl) {
+                updateTargetIndicators();
+                return;
+            }
+            tabsEl.innerHTML = '';
+            scratchpadMeta.order.forEach((id) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'ocr-scratchpad-tab' + (id === activeScratchpadId ? ' active' : '');
+                btn.setAttribute('role', 'tab');
+                btn.setAttribute('aria-selected', id === activeScratchpadId ? 'true' : 'false');
+                const cnt = countScratchpadLines(
+                    id === activeScratchpadId && sharedResultText && ocrScratchpadInitialized
+                        ? sharedResultText.value
+                        : (scratchpadCache[id] || '')
+                );
+                btn.textContent = getScratchpadName(id) + (cnt > 0 ? ' (' + cnt + ')' : '');
+
+                let pressTimer = null;
+                let pressMoved = false;
+                let startX = 0;
+                let startY = 0;
+                let longPressed = false;
+
+                btn.addEventListener('pointerdown', (e) => {
+                    if (e.button && e.button !== 0) return;
+                    pressMoved = false;
+                    longPressed = false;
+                    startX = e.clientX;
+                    startY = e.clientY;
+                    pressTimer = setTimeout(() => {
+                        pressTimer = null;
+                        if (!pressMoved) {
+                            longPressed = true;
+                            window.ocrToolRenameScratchpad(id);
+                        }
+                    }, 550);
+                });
+                btn.addEventListener('pointermove', (e) => {
+                    if (!pressTimer) return;
+                    if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+                        pressMoved = true;
+                        clearTimeout(pressTimer);
+                        pressTimer = null;
+                    }
+                });
+                const clearPress = () => {
+                    if (pressTimer) {
+                        clearTimeout(pressTimer);
+                        pressTimer = null;
+                    }
+                };
+                btn.addEventListener('pointerup', clearPress);
+                btn.addEventListener('pointercancel', clearPress);
+                btn.addEventListener('pointerleave', clearPress);
+
+                btn.addEventListener('click', () => {
+                    if (longPressed) {
+                        longPressed = false;
+                        return;
+                    }
+                    switchScratchpad(id);
+                });
+                btn.addEventListener('dblclick', (e) => {
+                    e.preventDefault();
+                    window.ocrToolRenameScratchpad(id);
+                });
+                tabsEl.appendChild(btn);
+            });
+            updateTargetIndicators();
+        }
+
+        function flushPendingSharedInput() {
+            if (!sharedInputTimer) return;
+            clearTimeout(sharedInputTimer);
+            sharedInputTimer = null;
+            if (sharedResultText && scratchpadRef) {
+                const text = sharedResultText.value || '';
+                scratchpadCache[activeScratchpadId] = text;
+                scratchpadRef.update({ text, updatedAt: Date.now() }).catch(() => {});
+            }
+        }
+
+        function attachActiveScratchpadListener() {
+            if (typeof database === 'undefined' || !sharedResultText || !cloudSyncStatus) return;
+            if (scratchpadRef && scratchpadValueHandler) {
+                scratchpadRef.off('value', scratchpadValueHandler);
+            }
+            const boundId = activeScratchpadId;
+            scratchpadRef = getScratchpadRef(boundId);
+            if (!scratchpadRef) return;
+
+            if (typeof scratchpadCache[boundId] === 'string') {
+                sharedResultText.value = scratchpadCache[boundId];
+                if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+            }
+
+            scratchpadValueHandler = (snap) => {
+                if (boundId !== activeScratchpadId) return;
+                applyRemoteScratchpadSnap(snap, false);
+            };
+            scratchpadRef.on('value', scratchpadValueHandler, () => {
+                isLocalUpdatingCloud = false;
+                cloudSyncStatus.innerText = '⚠️ 雲端連線異常';
+                cloudSyncStatus.style.color = '#dc2626';
+            });
+        }
+
+        function switchScratchpad(id, skipFlush = false) {
+            if (!id || scratchpadMeta.order.indexOf(id) === -1) id = 'main';
+            if (id === activeScratchpadId && scratchpadRef) {
+                renderScratchpadTabs();
+                return;
+            }
+            if (!skipFlush) flushPendingSharedInput();
+            activeScratchpadId = id;
+            try { localStorage.setItem(SCRATCHPAD_ACTIVE_KEY, id); } catch (e) {}
+            isLocalUpdatingCloud = false;
+            if (ocrScratchpadInitialized) {
+                attachActiveScratchpadListener();
+            }
+            renderScratchpadTabs();
+        }
+
+        window.ocrToolAddScratchpad = function() {
+            if (typeof database === 'undefined') return;
+            if (scratchpadMeta.order.length >= MAX_SCRATCHPADS) {
+                alert(`最多只能建立 ${MAX_SCRATCHPADS} 個暫存區！`);
+                return;
+            }
+            const newId = 's' + Date.now();
+            let nextNum = scratchpadMeta.order.length + 1;
+            const existingNames = Object.values(scratchpadMeta.names || {});
+            while (existingNames.indexOf('暫存 ' + nextNum) !== -1) nextNum++;
+            const newName = '暫存 ' + nextNum;
+            const nextOrder = scratchpadMeta.order.concat([newId]);
+            const nextNames = Object.assign({}, scratchpadMeta.names, { [newId]: newName });
+
+            database.ref('ocrScratchpad/meta').set({ order: nextOrder, names: nextNames }).then(() => {
+                scratchpadMeta = normalizeScratchpadMeta({ order: nextOrder, names: nextNames });
+                scratchpadCache[newId] = '';
+                switchScratchpad(newId);
+            }).catch(() => {
+                alert('新增暫存區失敗，請檢查網路連線或稍後再試。');
+            });
+        };
+
+        window.ocrToolRenameScratchpad = function(targetId) {
+            if (typeof database === 'undefined') return;
+            const id = targetId || activeScratchpadId;
+            if (scratchpadMeta.order.indexOf(id) === -1) return;
+            const curName = getScratchpadName(id);
+            const input = prompt('請輸入新的暫存區名稱（最多 16 字）：', curName);
+            if (input === null) return;
+            const trimmed = input.trim().slice(0, 16);
+            if (!trimmed || trimmed === curName) return;
+
+            const nextNames = Object.assign({}, scratchpadMeta.names, { [id]: trimmed });
+            database.ref('ocrScratchpad/meta').set({
+                order: scratchpadMeta.order,
+                names: nextNames
+            }).then(() => {
+                scratchpadMeta.names = nextNames;
+                renderScratchpadTabs();
+            }).catch(() => {
+                alert('改名失敗，請檢查網路連線或稍後再試。');
+            });
+        };
+
+        window.ocrToolDeleteScratchpad = function(targetId) {
+            if (typeof database === 'undefined') return;
+            const id = targetId || activeScratchpadId;
+            if (id === 'main') {
+                alert('預設暫存區不可刪除，可使用「清空」清除內容。');
+                return;
+            }
+            const name = getScratchpadName(id);
+            if (!confirm(`確定要刪除「${name}」嗎？該暫存區內的所有座標將一併移除。`)) return;
+
+            if (sharedInputTimer && id === activeScratchpadId) {
+                clearTimeout(sharedInputTimer);
+                sharedInputTimer = null;
+            }
+            const nextOrder = scratchpadMeta.order.filter(x => x !== id);
+            const nextNames = Object.assign({}, scratchpadMeta.names);
+            delete nextNames[id];
+
+            database.ref('ocrScratchpad/meta').set({ order: nextOrder, names: nextNames }).then(() => {
+                return database.ref('ocrScratchpad/tabs/' + id).remove().catch(() => {});
+            }).then(() => {
+                delete scratchpadCache[id];
+                scratchpadMeta = normalizeScratchpadMeta({ order: nextOrder, names: nextNames });
+                if (activeScratchpadId === id) {
+                    switchScratchpad('main', true);
+                } else {
+                    renderScratchpadTabs();
+                }
+            }).catch(() => {
+                alert('刪除暫存區失敗，請稍後再試。');
+            });
+        };
 
         function ensureTesseractLoaded() {
             if (typeof window.Tesseract !== 'undefined') return Promise.resolve(window.Tesseract);
@@ -16021,12 +16316,14 @@ const distKey = `${cityName}__${distName}`;
             if (!sharedResultText || !cloudSyncStatus) return;
             const data = snap.val();
             const remoteText = (data && typeof data.text === 'string') ? data.text : '';
+            scratchpadCache[activeScratchpadId] = remoteText;
             if (forceUpdate || !isLocalUpdatingCloud || document.activeElement !== sharedResultText) {
                 if (sharedResultText.value !== remoteText) {
                     sharedResultText.value = remoteText;
                 }
             }
             if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+            renderScratchpadTabs();
             isLocalUpdatingCloud = false;
             if (data && data.updatedAt) {
                 const d = new Date(data.updatedAt);
@@ -16079,14 +16376,11 @@ const distKey = `${cityName}__${distName}`;
             } catch(e) {}
 
             if (typeof database !== 'undefined' && sharedResultText && cloudSyncStatus) {
-                scratchpadRef = database.ref('ocrScratchpad');
-                scratchpadRef.on('value', (snap) => {
-                    applyRemoteScratchpadSnap(snap, false);
-                }, () => {
-                    isLocalUpdatingCloud = false;
-                    cloudSyncStatus.innerText = '⚠️ 雲端連線異常';
-                    cloudSyncStatus.style.color = '#dc2626';
-                });
+                if (scratchpadMeta.order.indexOf(activeScratchpadId) === -1) {
+                    activeScratchpadId = 'main';
+                }
+                attachActiveScratchpadListener();
+                renderScratchpadTabs();
 
                 // 手機／分頁從背景切回或網路恢復時，主動喚醒 Firebase 連線並拉取最新暫存區
                 const handleResumeSync = () => {
@@ -16365,14 +16659,16 @@ const distKey = `${cityName}__${distName}`;
             window.initOcrToolIfNeeded();
             if (!scratchpadRef) return;
             isLocalUpdatingCloud = true;
+            scratchpadCache[activeScratchpadId] = text || '';
             if (cloudSyncStatus) {
                 cloudSyncStatus.innerText = '⏳ 同步中...';
                 cloudSyncStatus.style.color = '#0284c7';
             }
-            scratchpadRef.set({
+            scratchpadRef.update({
                 text: text || '',
                 updatedAt: Date.now()
             }).then(() => {
+                renderScratchpadTabs();
                 if (statusMsg && statusEl) {
                     const orig = statusEl.innerText;
                     statusEl.innerText = statusMsg;
@@ -16463,6 +16759,248 @@ const distKey = `${cityName}__${distName}`;
             navigator.clipboard.writeText(sharedResultText.value).then(() => {
                 showCopySuccess('✅ 暫存區複製成功！');
             }).catch(() => {});
+        };
+
+        // 主頁面導覽列「複製暫存」快捷按鈕：背景輕量監聽全部分頁與名稱，確保點擊當下可同步寫入剪貼簿
+        if (typeof database !== 'undefined') {
+            database.ref('ocrScratchpad/meta').on('value', (snap) => {
+                const prevActive = activeScratchpadId;
+                scratchpadMeta = normalizeScratchpadMeta(snap.val());
+                if (scratchpadMeta.order.indexOf(activeScratchpadId) === -1) {
+                    activeScratchpadId = 'main';
+                    try { localStorage.setItem(SCRATCHPAD_ACTIVE_KEY, 'main'); } catch (e) {}
+                    if (ocrScratchpadInitialized && prevActive !== 'main') {
+                        attachActiveScratchpadListener();
+                        if (statusEl) {
+                            const orig = statusEl.innerText;
+                            statusEl.innerText = 'ℹ️ 原暫存區已被刪除，已切回「' + getScratchpadName('main') + '」';
+                            statusEl.style.color = '#d97706';
+                            setTimeout(() => { statusEl.innerText = orig; }, 3000);
+                        }
+                    }
+                }
+                renderScratchpadTabs();
+            }, () => {
+                renderScratchpadTabs();
+            });
+
+            database.ref('ocrScratchpad/text').on('value', (snap) => {
+                const v = snap.val();
+                scratchpadCache.main = (typeof v === 'string') ? v : '';
+                scratchpadCacheLoaded = true;
+                renderScratchpadTabs();
+            });
+
+            database.ref('ocrScratchpad/tabs').on('value', (snap) => {
+                const all = snap.val() || {};
+                Object.keys(scratchpadCache).forEach((k) => {
+                    if (k !== 'main' && !all[k]) delete scratchpadCache[k];
+                });
+                Object.keys(all).forEach((id) => {
+                    const entry = all[id];
+                    scratchpadCache[id] = (entry && typeof entry.text === 'string') ? entry.text : '';
+                });
+                scratchpadCacheLoaded = true;
+                renderScratchpadTabs();
+            }, () => {});
+        }
+        renderScratchpadTabs();
+
+        function copyTextWithFallback(text) {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                return navigator.clipboard.writeText(text).catch(() => {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.focus();
+                    ta.select();
+                    const ok = document.execCommand('copy');
+                    document.body.removeChild(ta);
+                    if (!ok) throw new Error('copy failed');
+                });
+            }
+            return new Promise((resolve, reject) => {
+                try {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.focus();
+                    ta.select();
+                    const ok = document.execCommand('copy');
+                    document.body.removeChild(ta);
+                    ok ? resolve() : reject(new Error('copy failed'));
+                } catch (e) { reject(e); }
+            });
+        }
+
+        function flashNavCopyBtn(btn, icon, label, stateClass) {
+            if (!btn) return;
+            const iconEl = btn.querySelector('.nav-icon');
+            const labelEl = btn.querySelector('span:last-child');
+            if (btn._flashTimer) clearTimeout(btn._flashTimer);
+            btn.classList.remove('copied', 'empty');
+            if (stateClass) btn.classList.add(stateClass);
+            if (iconEl) iconEl.textContent = icon;
+            if (labelEl) labelEl.textContent = label;
+            btn._flashTimer = setTimeout(() => {
+                btn.classList.remove('copied', 'empty');
+                if (iconEl) iconEl.textContent = '📋';
+                if (labelEl) labelEl.textContent = '複製暫存';
+                btn._flashTimer = null;
+            }, 1600);
+        }
+
+        function closeNavScratchpadMenu() {
+            if (navMenuEl) navMenuEl.style.display = 'none';
+        }
+
+        function openNavScratchpadMenu() {
+            if (!navMenuEl) return;
+            navMenuEl.innerHTML = '';
+            const title = document.createElement('div');
+            title.className = 'nav-scratchpad-menu-title';
+            title.textContent = '📋 選擇要複製的暫存區';
+            navMenuEl.appendChild(title);
+
+            scratchpadMeta.order.forEach((id) => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'nav-scratchpad-menu-item' + (id === activeScratchpadId ? ' active' : '');
+                item.setAttribute('role', 'menuitem');
+
+                const nameSpan = document.createElement('span');
+                nameSpan.textContent = (id === activeScratchpadId ? '● ' : '') + getScratchpadName(id);
+                const text = (id === activeScratchpadId && sharedResultText && ocrScratchpadInitialized)
+                    ? sharedResultText.value
+                    : (scratchpadCache[id] || '');
+                const countSpan = document.createElement('span');
+                countSpan.className = 'nav-scratchpad-menu-count';
+                countSpan.textContent = countScratchpadLines(text) + ' 筆';
+
+                item.appendChild(nameSpan);
+                item.appendChild(countSpan);
+                item.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    closeNavScratchpadMenu();
+                    switchScratchpad(id);
+                    copyScratchpadById(id, navCopyBtnEl);
+                });
+                navMenuEl.appendChild(item);
+            });
+            navMenuEl.style.display = 'flex';
+        }
+
+        let navLongPressHandled = false;
+        if (navCopyBtnEl) {
+            let navPressTimer = null;
+            let navMoved = false;
+            let navStartX = 0;
+            let navStartY = 0;
+
+            navCopyBtnEl.addEventListener('pointerdown', (e) => {
+                if (e.button && e.button !== 0) return;
+                navMoved = false;
+                navLongPressHandled = false;
+                navStartX = e.clientX;
+                navStartY = e.clientY;
+                navPressTimer = setTimeout(() => {
+                    navPressTimer = null;
+                    if (!navMoved) {
+                        navLongPressHandled = true;
+                        openNavScratchpadMenu();
+                    }
+                }, 500);
+            });
+            navCopyBtnEl.addEventListener('pointermove', (e) => {
+                if (!navPressTimer) return;
+                if (Math.hypot(e.clientX - navStartX, e.clientY - navStartY) > 10) {
+                    navMoved = true;
+                    clearTimeout(navPressTimer);
+                    navPressTimer = null;
+                }
+            });
+            const cancelNavPress = () => {
+                if (navPressTimer) {
+                    clearTimeout(navPressTimer);
+                    navPressTimer = null;
+                }
+            };
+            navCopyBtnEl.addEventListener('pointerup', cancelNavPress);
+            navCopyBtnEl.addEventListener('pointercancel', cancelNavPress);
+            navCopyBtnEl.addEventListener('pointerleave', cancelNavPress);
+            navCopyBtnEl.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                openNavScratchpadMenu();
+            });
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!navMenuEl || navMenuEl.style.display === 'none') return;
+            if (navMenuEl.contains(e.target) || (navCopyBtnEl && navCopyBtnEl.contains(e.target))) return;
+            closeNavScratchpadMenu();
+        });
+
+        function copyScratchpadById(id, btn) {
+            const targetBtn = btn || navCopyBtnEl;
+            const safeId = (scratchpadMeta.order.indexOf(id) !== -1) ? id : 'main';
+            const name = getScratchpadName(safeId);
+            const shortName = name.length > 5 ? name.slice(0, 5) : name;
+            const currentText = (safeId === activeScratchpadId && sharedResultText && ocrScratchpadInitialized && sharedResultText.value)
+                ? sharedResultText.value
+                : (scratchpadCache[safeId] || '');
+
+            if (currentText && currentText.trim()) {
+                copyTextWithFallback(currentText).then(() => {
+                    const count = countScratchpadLines(currentText);
+                    flashNavCopyBtn(targetBtn, '✅', `${shortName}(${count})`, 'copied');
+                }).catch(() => {
+                    alert('複製失敗，請切換至圖片座標擷取頁手動複製。');
+                });
+                return;
+            }
+
+            if (scratchpadCacheLoaded || typeof database === 'undefined') {
+                flashNavCopyBtn(targetBtn, '⚠️', '暫存空白', 'empty');
+                return;
+            }
+
+            if (typeof database.goOnline === 'function') {
+                try { database.goOnline(); } catch (e) {}
+            }
+            const ref = getScratchpadRef(safeId);
+            if (!ref) {
+                flashNavCopyBtn(targetBtn, '⚠️', '暫存空白', 'empty');
+                return;
+            }
+            ref.once('value').then((snap) => {
+                const data = snap.val();
+                const text = (data && typeof data.text === 'string') ? data.text : '';
+                scratchpadCache[safeId] = text;
+                scratchpadCacheLoaded = true;
+                if (!text.trim()) {
+                    flashNavCopyBtn(targetBtn, '⚠️', '暫存空白', 'empty');
+                    return;
+                }
+                return copyTextWithFallback(text).then(() => {
+                    const count = countScratchpadLines(text);
+                    flashNavCopyBtn(targetBtn, '✅', `${shortName}(${count})`, 'copied');
+                });
+            }).catch(() => {
+                flashNavCopyBtn(targetBtn, '⚠️', '讀取失敗', 'empty');
+            });
+        }
+
+        window.quickCopyScratchpad = function(btn) {
+            if (navLongPressHandled) {
+                navLongPressHandled = false;
+                return;
+            }
+            closeNavScratchpadMenu();
+            copyScratchpadById(activeScratchpadId, btn);
         };
 
         window.ocrToolCopyText = function() {
@@ -16560,7 +17098,7 @@ const distKey = `${cityName}__${distName}`;
     }
 
     // 地圖圖層狀態
-    const mapLayerActive = { mushroom: true, postcard: true, landmark: true, coco: false, family: false };
+    const mapLayerActive = { mushroom: true, postcard: false, landmark: false, coco: false, family: false };
 
     // 巨菇地圖資訊視窗內容（含「認領」按鈕），供標記點擊與「地圖」定位按鈕共用
     function buildMushroomMapInfoContent(mush) {

@@ -122,6 +122,18 @@
         .nav-item.active .nav-icon {
             transform: scale(1.15);
         }
+        .nav-item-action {
+            color: #0369a1;
+        }
+        .nav-item-action.copied {
+            color: #059669;
+            font-weight: 700;
+            background: #ecfdf5;
+        }
+        .nav-item-action.empty {
+            color: #d97706;
+            font-weight: 700;
+        }
 
         /* 懸浮新增按鈕 FAB */
         .fab {
@@ -5846,6 +5858,178 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     color: #334155;
     padding: 2px 7px;
     border-radius: 99px;
+}
+.ocr-target-badge {
+    font-size: 11px;
+    font-weight: 700;
+    color: #0369a1;
+    background: #e0f2fe;
+    border: 1px solid #bae6fd;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.ocr-scratchpad-tabs-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.ocr-scratchpad-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px 0;
+}
+.ocr-scratchpad-tabs::-webkit-scrollbar {
+    display: none;
+}
+.ocr-scratchpad-tab {
+    flex: 0 0 auto;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.ocr-scratchpad-tab:hover {
+    border-color: #7dd3fc;
+    color: #0369a1;
+}
+.ocr-scratchpad-tab.active {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+    box-shadow: 0 1px 4px rgba(2, 132, 199, 0.25);
+}
+.ocr-tab-add-btn {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    border: 1px dashed #7dd3fc;
+    background: #f0f9ff;
+    color: #0284c7;
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.ocr-tab-add-btn:hover:not(:disabled) {
+    background: #e0f2fe;
+    border-style: solid;
+}
+.ocr-tab-add-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+.ocr-scratchpad-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.ocr-scratchpad-subactions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.ocr-mini-link {
+    background: none;
+    border: none;
+    padding: 2px 4px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #0284c7;
+    cursor: pointer;
+}
+.ocr-mini-link:hover {
+    text-decoration: underline;
+}
+.ocr-mini-link.danger {
+    color: #dc2626;
+}
+
+/* 導覽列複製暫存區長按快捷選單 */
+.nav-scratchpad-menu {
+    position: fixed;
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    right: 10px;
+    min-width: 185px;
+    max-width: 240px;
+    background: var(--card-bg);
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+    padding: 6px;
+    z-index: 260;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.nav-scratchpad-menu-title {
+    font-size: 11px;
+    font-weight: 800;
+    color: #64748b;
+    padding: 4px 8px 6px;
+    border-bottom: 1px solid #f1f5f9;
+    margin-bottom: 2px;
+}
+.nav-scratchpad-menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: #1e293b;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+}
+.nav-scratchpad-menu-item:hover {
+    background: #f0f9ff;
+    color: #0369a1;
+}
+.nav-scratchpad-menu-item.active {
+    background: #e0f2fe;
+    color: #0369a1;
+}
+.nav-scratchpad-menu-count {
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    background: #f1f5f9;
+    padding: 1px 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+.nav-scratchpad-menu-item.active .nav-scratchpad-menu-count {
+    background: #bae6fd;
+    color: #0369a1;
+}
+@media (min-width: 900px) {
+    .nav-scratchpad-menu {
+        left: 92px;
+        right: auto;
+        bottom: 18px;
+    }
 }
 
 /* ===== 免洗號工具樣式抽離與微調 ===== */
