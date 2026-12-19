@@ -1302,20 +1302,6 @@
     </div>
 
     <nav class="bottom-nav">
-        <button class="nav-item active" id="nav-mushroom" onclick="switchTab('mushroom')">
-            <span class="nav-icon">🍄</span>
-            <span>巨菇</span>
-        </button>
-        <button class="nav-item" id="nav-postcard" onclick="switchTab('postcard')">
-            <span class="nav-icon">🖼️</span>
-            <span>明信片</span>
-        </button>
-        <button class="nav-item" id="nav-goldbasin" onclick="switchTab('goldbasin')">
-            <span class="nav-icon">🏺</span>
-            <span>特殊金盆</span>
-        </button>
-
-        
         <button class="nav-item" id="nav-map" onclick="switchTab('map')">
             <span class="nav-icon">🗺️</span>
             <span>地圖</span>
@@ -1324,13 +1310,25 @@
             <span class="nav-icon">🚩</span>
             <span>純點</span>
         </button>
-        <button class="nav-item" id="nav-settings" onclick="switchTab('settings')">
-            <span class="nav-icon">⚙️</span>
-            <span>設定</span>
+        <button class="nav-item" id="nav-postcard" onclick="switchTab('postcard')">
+            <span class="nav-icon">🖼️</span>
+            <span>明信片</span>
+        </button>
+        <button class="nav-item active" id="nav-mushroom" onclick="switchTab('mushroom')">
+            <span class="nav-icon">🍄</span>
+            <span>巨菇</span>
+        </button>
+        <button class="nav-item" id="nav-goldbasin" onclick="switchTab('goldbasin')">
+            <span class="nav-icon">🏺</span>
+            <span>特殊金盆</span>
         </button>
         <button type="button" class="nav-item nav-item-action" id="nav-copy-scratchpad" onclick="quickCopyScratchpad(this)" title="一鍵複製暫存區（長按可切換）">
             <span class="nav-icon">📋</span>
             <span>複製暫存</span>
+        </button>
+        <button class="nav-item" id="nav-settings" onclick="switchTab('settings')">
+            <span class="nav-icon">⚙️</span>
+            <span>設定</span>
         </button>
     </nav>
     <div id="nav-scratchpad-menu" class="nav-scratchpad-menu" style="display:none;" role="menu"></div>
@@ -2365,7 +2363,7 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     <script src="js/family-data.js?v=202612052116"></script>
-    <script>const APP_VERSION = "2026.12.19.1855";</script>
+    <script>const APP_VERSION = "2026.12.20.0345";</script>
     <script src="js/main.js?v=202612191855"></script>
     <script src="js/autofill.js?v=202612101830"></script>
 </body>
