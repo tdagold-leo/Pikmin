@@ -6759,7 +6759,8 @@ auth.onAuthStateChanged(function(user) {
     window.addEventListener('DOMContentLoaded', () => {
         const savedTab = localStorage.getItem('pikmin_active_tab');
         if (savedTab) {
-            switchTab(savedTab);
+            // 已過期隱藏的聯名專頁自動回退至特殊金盆清單
+            switchTab((savedTab === 'coco' || savedTab === 'family') ? 'goldbasin' : savedTab);
         }
         updateVersionTag();
         const savedSyncId = localStorage.getItem('pikmin_sync_id');
@@ -17032,7 +17033,42 @@ const distKey = `${cityName}__${distName}`;
         return `hsl(${hue}, 70%, 55%)`;
     }
 
+    // 背景延後載入 OpenCC-js（簡轉繁字典 >1MB），避免阻塞首屏渲染
+    let _openccLoadingStarted = false;
+    function loadOpenCCLazy() {
+        if (_openccLoadingStarted || typeof OpenCC !== 'undefined') return;
+        _openccLoadingStarted = true;
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js';
+        s.async = true;
+        document.head.appendChild(s);
+    }
+    window.addEventListener('load', () => {
+        if (typeof requestIdleCallback === 'function') {
+            requestIdleCallback(() => loadOpenCCLazy(), { timeout: 3000 });
+        } else {
+            setTimeout(loadOpenCCLazy, 1500);
+        }
+    });
+
+    // 按需載入 MarkerClusterer（僅開啟地圖分頁時才下載）
+    let _markerClustererLoading = false;
+    function ensureMarkerClustererLoaded() {
+        if (window.markerClusterer || _markerClustererLoading) return;
+        _markerClustererLoading = true;
+        const s = document.createElement('script');
+        s.src = 'https://unpkg.com/@googlemaps/markerclusterer/dist/index.min.js';
+        s.async = true;
+        s.onload = () => {
+            if (mapInstance && typeof updateMapMarkers === 'function') {
+                updateMapMarkers();
+            }
+        };
+        document.head.appendChild(s);
+    }
+
     async function checkAndLoadMap() {
+        ensureMarkerClustererLoaded();
         if (isMapScriptLoaded) {
             if (mapInstance && (postcardList.length > 0 || dataList.length > 0 || landmarkList.length > 0)) updateMapMarkers();
             return;
