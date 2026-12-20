@@ -249,6 +249,9 @@
 
     window.setMushQuickFilter = function(mode) {
         mushQuickFilter = mode || 'all';
+        if (mushQuickFilter === 'all' && window._todayOnlyFilter) {
+            window._todayOnlyFilter.mushroom = false;
+        }
         if (mushQuickFilter === 'unclaimed') {
             selectedMushPlayer = '';
             selectedMushPlayerMode = 'all';
@@ -3882,6 +3885,7 @@ auth.onAuthStateChanged(function(user) {
         migrateClaimerSlot0Once(dataList);
         repairShortUrlMushroomCoordsOnce(dataList);
         updateView();
+        if (typeof markTodayNoticeDataLoaded === 'function') markTodayNoticeDataLoaded('mush');
     });
 
     // ===== 重點標記 Firebase 即時監聽 =====
@@ -3938,14 +3942,7 @@ auth.onAuthStateChanged(function(user) {
             }
         } catch(err) {}
         updateView();
-        if (!window._todayNoticeTriggered) {
-            window._todayNoticeTriggered = true;
-            setTimeout(() => {
-                if (typeof checkAndShowTodayNotice === 'function') {
-                    checkAndShowTodayNotice(false);
-                }
-            }, 300);
-        }
+        if (typeof markTodayNoticeDataLoaded === 'function') markTodayNoticeDataLoaded('pc');
     });
 
     recordPageViewIfApproved();
@@ -4057,6 +4054,7 @@ auth.onAuthStateChanged(function(user) {
             landmarkList.sort((a, b) => b.timestamp - a.timestamp);
         }
         renderLandmarks();
+        if (typeof markTodayNoticeDataLoaded === 'function') markTodayNoticeDataLoaded('lm');
     });
 
     function getDistanceFromLatLonInKm(lat1, lon1, lat2, lon2) {
@@ -4424,6 +4422,12 @@ auth.onAuthStateChanged(function(user) {
             });
         }
 
+        // 6.5 今日新增篩選（從「今日提醒」跳轉過來時啟用）
+        const isLmTodayOnly = Boolean(window._todayOnlyFilter && window._todayOnlyFilter.landmark);
+        if (isLmTodayOnly && typeof isItemAddedToday === 'function') {
+            preStatusFiltered = preStatusFiltered.filter(item => isItemAddedToday(item, 'lm'));
+        }
+
         // 統計目前條件下的「已確認」與「未確認」筆數，並渲染狀態切換膠囊
         const confirmedTotalInPool = preStatusFiltered.filter(i => !!i.confirmed).length;
         const unconfirmedTotalInPool = preStatusFiltered.length - confirmedTotalInPool;
@@ -4456,7 +4460,8 @@ auth.onAuthStateChanged(function(user) {
             selectedLmTypes.size > 0 ||
             lmConfirmFilter !== 'all' ||
             searchVal ||
-            lmForceShowAllCards
+            lmForceShowAllCards ||
+            isLmTodayOnly
         );
 
         // 排序篩選結果
@@ -4484,11 +4489,14 @@ auth.onAuthStateChanged(function(user) {
         const batchCopyBtn = (hasActiveFilter && filtered.length > 0)
             ? ` <button type="button" class="lm-batch-copy-btn" onclick="copyFilteredLmCoords(this)" title="一鍵複製目前篩選出的所有純點座標">📋 複製篩選座標 (${filtered.length})</button>`
             : '';
+        const todayOnlyBadge = isLmTodayOnly
+            ? ` <button type="button" onclick="clearTodayOnlyFilter('landmark')" style="background:#eff6ff; color:#1d4ed8; font-size:12px; font-weight:800; padding:3px 10px; border-radius:999px; border:1px solid #93c5fd; cursor:pointer;">🆕 今日新增 (${filtered.length}) ✕ 顯示全部</button>`
+            : '';
         if (totalHeaderEl) {
             const countLabel = (filtered.length !== landmarkList.length)
                 ? `篩選出 ${filtered.length} 個純點（共 ${landmarkList.length} 個）`
                 : `共 ${landmarkList.length} 個純點`;
-            totalHeaderEl.innerHTML = `<span>${countLabel}</span>${dupInfo}${batchCopyBtn}`;
+            totalHeaderEl.innerHTML = `<span>${countLabel}</span>${todayOnlyBadge}${dupInfo}${batchCopyBtn}`;
         }
 
         // 若尚未點選任何「種類」、「地區」、「狀態」或輸入搜尋，預設保持下方乾淨
@@ -6803,14 +6811,7 @@ auth.onAuthStateChanged(function(user) {
             todayNoticeToggle.checked = (localStorage.getItem('pikmin_enable_today_notice') !== 'false');
         }
 
-        setTimeout(() => {
-            if (!window._todayNoticeTriggered) {
-                window._todayNoticeTriggered = true;
-                if (typeof checkAndShowTodayNotice === 'function') {
-                    checkAndShowTodayNotice(false);
-                }
-            }
-        }, 1500);
+        // \u4eca\u65e5\u63d0\u9192\u7684\u81ea\u52d5\u5f48\u51fa\u6642\u6a5f\u7531 markTodayNoticeDataLoaded()\uff08\u8cc7\u6599\u5168\u90e8\u8f09\u5165\u5f8c\uff09\u8207 4 \u79d2\u9023\u7dda\u903e\u6642\u5099\u63f4\u7d71\u4e00\u63a7\u5236
 
         updateClocks();
 
@@ -8642,8 +8643,9 @@ auth.onAuthStateChanged(function(user) {
     window.setGbCategoryTab = function(tab) {
         gbCategoryTab = tab || 'all';
         if (gbCategoryTab === 'all') {
-            // 點「全部」同時清除狀態篩選（可領/缺資料），回到完整列表
+            // 點「全部」同時清除狀態篩選（可領/缺資料）與今日新增篩選，回到完整列表
             gbStatusFilter = 'all';
+            if (window._todayOnlyFilter) window._todayOnlyFilter.goldbasin = false;
         }
         if (tab === 'discontinued') {
             collapsedGroups.delete('pc-sg-top-絕版');
@@ -9764,7 +9766,8 @@ function layoutWeekEvents(weekEvents) {
         }
 
         const events = (typeof getEventsForDate === 'function') ? getEventsForDate(todayStr, now) : [];
-        if (!forceOpen && (!events || events.length === 0)) {
+        const newItemsTotal = getTodayNewItemsTotal(getTodayNewItems());
+        if (!forceOpen && (!events || events.length === 0) && newItemsTotal === 0) {
             return;
         }
 
@@ -9776,6 +9779,237 @@ function layoutWeekEvents(weekEvents) {
             modal.style.display = 'flex';
         }
     };
+
+    // ===== 今日新增明細：依 Firebase push ID 或 timestamp 判斷「今天（本機時區）」新增的資料 =====
+    const TODAY_NEW_ID_CHARS = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+    function getPushIdTimeMs(id) {
+        if (typeof id !== 'string' || id.length < 8 || id.charAt(0) !== '-') return 0;
+        let time = 0;
+        for (let i = 0; i < 8; i++) {
+            const idx = TODAY_NEW_ID_CHARS.indexOf(id.charAt(i));
+            if (idx < 0) return 0;
+            time = time * 64 + idx;
+        }
+        return time;
+    }
+
+    window._todayOnlyFilter = { mushroom: false, goldbasin: false, landmark: false };
+
+    function isItemAddedToday(item, kind) {
+        if (!item) return false;
+        const t = new Date();
+        const startMs = new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+        const endMs = startMs + 86400000;
+        const ms = (kind === 'lm' && item.timestamp > 0) ? item.timestamp : getPushIdTimeMs(item.id);
+        return ms >= startMs && ms < endMs;
+    }
+
+    window.clearTodayOnlyFilter = function(tab) {
+        if (tab === 'postcard') {
+            const rEl = document.getElementById('postcard-recent-filter');
+            if (rEl && rEl.value === 'today') rEl.value = 'all';
+            syncPcCustomTimeRowsUI();
+            updateView();
+            return;
+        }
+        if (window._todayOnlyFilter && tab in window._todayOnlyFilter) {
+            window._todayOnlyFilter[tab] = false;
+        }
+        if (tab === 'landmark') renderLandmarks();
+        else updateView();
+    };
+
+    window.goToTodayNewFromNotice = function(key) {
+        closeTodayNoticeModal();
+        if (key === 'pc') {
+            const sEl = document.getElementById('postcard-search');
+            const fEl = document.getElementById('postcard-filter');
+            const cEl = document.getElementById('postcard-country-filter');
+            const cityEl = document.getElementById('postcard-city-filter');
+            const rEl = document.getElementById('postcard-recent-filter');
+            if (sEl) sEl.value = '';
+            if (fEl) fEl.value = 'all';
+            if (cEl) cEl.value = '';
+            if (cityEl) cityEl.value = '';
+            if (rEl) rEl.value = 'today';
+            syncPcCustomTimeRowsUI();
+            switchTab('postcard');
+            expandAllPostcardGroups();
+        } else if (key === 'sg') {
+            const sEl = document.getElementById('goldbasin-search');
+            const cEl = document.getElementById('goldbasin-country-filter');
+            const cityEl = document.getElementById('goldbasin-city-filter');
+            if (sEl) sEl.value = '';
+            if (cEl) cEl.value = '';
+            if (cityEl) cityEl.value = '';
+            gbCategoryTab = 'all';
+            gbStatusFilter = 'all';
+            window._todayOnlyFilter.goldbasin = true;
+            switchTab('goldbasin');
+            if (typeof setGbViewMode === 'function') setGbViewMode('list');
+            updateView();
+        } else if (key === 'mush') {
+            const sEl = document.getElementById('mushroom-search');
+            if (sEl) sEl.value = '';
+            selectedMushPlayer = '';
+            selectedMushPlayerMode = 'all';
+            mushQuickFilter = 'all';
+            window._todayOnlyFilter.mushroom = true;
+            switchTab('mushroom');
+            updateView();
+        } else if (key === 'lm') {
+            const sEl = document.getElementById('lm-search');
+            const cEl = document.getElementById('lm-country-filter');
+            const cityEl = document.getElementById('lm-city-filter');
+            const distEl = document.getElementById('lm-district-filter');
+            if (sEl) sEl.value = '';
+            if (cEl) cEl.value = '';
+            if (cityEl) cityEl.value = '';
+            if (distEl) distEl.value = '';
+            if (typeof selectedLmTypes !== 'undefined' && selectedLmTypes.clear) selectedLmTypes.clear();
+            lmConfirmFilter = 'all';
+            window._todayOnlyFilter.landmark = true;
+            switchTab('landmark');
+            renderLandmarks();
+        }
+    };
+
+    function getTodayNewItems() {
+        const result = { mush: [], pc: [], sg: [], lm: [] };
+
+        (typeof dataList !== 'undefined' ? dataList : []).forEach(item => {
+            if (isItemAddedToday(item, 'mush')) result.mush.push({ item, ms: getPushIdTimeMs(item.id) });
+        });
+        (typeof postcardList !== 'undefined' ? postcardList : []).forEach(item => {
+            const kind = item.type === '特殊金盆' ? 'sg' : 'pc';
+            if (!isItemAddedToday(item, kind)) return;
+            result[kind].push({ item, ms: getPushIdTimeMs(item.id) });
+        });
+        (typeof landmarkList !== 'undefined' ? landmarkList : []).forEach(item => {
+            if (isItemAddedToday(item, 'lm')) {
+                const ms = item.timestamp > 0 ? item.timestamp : getPushIdTimeMs(item.id);
+                result.lm.push({ item, ms });
+            }
+        });
+
+        Object.keys(result).forEach(k => result[k].sort((a, b) => b.ms - a.ms));
+        return result;
+    }
+
+    function getTodayNewItemsTotal(groups) {
+        return groups.mush.length + groups.pc.length + groups.sg.length + groups.lm.length;
+    }
+
+    function getTodayNewItemsSignature(groups) {
+        return ['mush', 'pc', 'sg', 'lm'].map(k => k + ':' + groups[k].map(x => x.item.id).join(',')).join('|');
+    }
+
+    function buildTodayNewItemsHtml() {
+        const groups = getTodayNewItems();
+        window._todayNewSig = getTodayNewItemsSignature(groups);
+        const total = getTodayNewItemsTotal(groups);
+        if (total === 0) return '';
+
+        const MAX_ROWS = 15;
+        const fmtTime = (ms) => {
+            const d = new Date(ms);
+            return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        };
+        const loc = (it) => [it.country, it.city, it.district].filter(Boolean).join(' ');
+
+        const defs = [
+            { key: 'mush', icon: '🍄', label: '巨菇', tab: 'mushroom', color: '#c2410c', bg: '#fff7ed', border: '#fed7aa',
+              title: (it) => (it.name && it.name !== '未命名') ? it.name : (it.tag || '巨菇'),
+              sub: (it) => [loc(it), it.kind, it.user ? ('👤 ' + it.user) : ''].filter(Boolean).join(' · ') },
+            { key: 'pc', icon: '🖼️', label: '明信片', tab: 'postcard', color: '#0369a1', bg: '#f0f9ff', border: '#bae6fd',
+              title: (it) => it.name || it.subname || '未命名明信片',
+              sub: (it) => [loc(it), it.provider ? ('👤 ' + it.provider) : ''].filter(Boolean).join(' · ') },
+            { key: 'sg', icon: '🏺', label: '特殊金盆', tab: 'goldbasin', color: '#92400e', bg: '#fffbeb', border: '#fde68a',
+              title: (it) => it.sgActivity || it.name || '特殊金盆',
+              sub: (it) => [(it.sgActivity && it.name) ? it.name : '', loc(it), it.provider ? ('👤 ' + it.provider) : ''].filter(Boolean).join(' · ') },
+            { key: 'lm', icon: '🚩', label: '純點', tab: 'landmark', color: '#047857', bg: '#ecfdf5', border: '#a7f3d0',
+              title: (it) => it.subtype || it.type || '純點',
+              sub: (it) => [loc(it), it.note].filter(Boolean).join(' · ') }
+        ];
+
+        let html = `
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:8px 12px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <span style="font-size:17px;">🆕</span>
+                    <span style="font-size:13px; font-weight:800; color:#1e40af;">今日新增共 ${total} 筆</span>
+                </div>
+                <span style="font-size:11.5px; font-weight:700; color:#1d4ed8;">👆 點擊展開明細</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+        `;
+
+        defs.forEach(def => {
+            const list = groups[def.key];
+            if (!list.length) return;
+            html += `
+                <details ontoggle="var c=this.querySelector('.today-new-chevron'); if(c) c.textContent=this.open?'收合 ▴':'展開 ▾';" style="background:#fff; border:1px solid ${def.border}; border-left:6px solid ${def.color}; border-radius:12px; padding:9px 12px;">
+                    <summary style="cursor:pointer; list-style:none; outline:none; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13.5px; font-weight:800; color:${def.color};">
+                        <span style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">${def.icon} ${def.label} <span style="background:${def.bg}; border:1px solid ${def.border}; padding:1px 8px; border-radius:999px; font-size:11.5px;">${list.length} 筆</span></span>
+                        <span style="display:inline-flex; align-items:center; gap:6px; flex-shrink:0;">
+                            <span class="today-new-chevron" style="font-size:11.5px; font-weight:700; color:${def.color}; opacity:0.85;">展開 ▾</span>
+                            <button type="button" onclick="event.preventDefault(); event.stopPropagation(); goToTodayNewFromNotice('${def.key}');" style="background:${def.bg}; color:${def.color}; border:1px solid ${def.border}; border-radius:7px; padding:3px 10px; font-size:11.5px; font-weight:800; cursor:pointer;">前往 ›</button>
+                        </span>
+                    </summary>
+                    <div style="margin-top:6px;">
+            `;
+            list.slice(0, MAX_ROWS).forEach(({ item, ms }) => {
+                const sub = def.sub(item);
+                html += `
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding:6px 0; border-top:1px solid #f1f5f9;">
+                            <div style="min-width:0;">
+                                <div style="font-size:13px; font-weight:800; color:#0f172a; word-break:break-word;">${escapeHtml(def.title(item))}</div>
+                                ${sub ? `<div style="font-size:11.5px; color:#64748b; margin-top:2px; word-break:break-word;">${escapeHtml(sub)}</div>` : ''}
+                            </div>
+                            <span style="font-size:11px; font-weight:700; color:#94a3b8; white-space:nowrap;">${fmtTime(ms)}</span>
+                        </div>
+                `;
+            });
+            if (list.length > MAX_ROWS) {
+                html += `<div style="font-size:11.5px; color:#64748b; padding:6px 0 2px; border-top:1px solid #f1f5f9;">…另有 ${list.length - MAX_ROWS} 筆，請前往該分頁查看</div>`;
+            }
+            html += `</div></details>`;
+        });
+
+        html += `</div>`;
+        return html;
+    }
+
+    // 資料延遲載入時，若提醒視窗已開啟且今日新增清單有變動才重繪（避免收合使用者展開的項目）
+    window.refreshTodayNoticeIfOpen = function() {
+        const modal = document.getElementById('today-notice-modal');
+        if (!modal || modal.style.display !== 'flex') return;
+        const sig = getTodayNewItemsSignature(getTodayNewItems());
+        if (sig === window._todayNewSig) return;
+        const now = new Date();
+        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const events = (typeof getEventsForDate === 'function') ? getEventsForDate(todayStr, now) : [];
+        renderTodayNoticeModal(todayStr, now, events);
+    };
+
+    // 三組資料（巨菇／明信片金盆／純點）都載入後才自動彈出，避免明細不完整；逾時 4 秒仍強制彈出
+    window._todayNoticeLoaded = {};
+    function fireTodayNoticeOnce() {
+        if (window._todayNoticeTriggered) return;
+        window._todayNoticeTriggered = true;
+        setTimeout(() => {
+            if (typeof checkAndShowTodayNotice === 'function') checkAndShowTodayNotice(false);
+        }, 300);
+    }
+    window.markTodayNoticeDataLoaded = function(key) {
+        window._todayNoticeLoaded[key] = true;
+        if (window._todayNoticeTriggered) {
+            window.refreshTodayNoticeIfOpen();
+            return;
+        }
+        const L = window._todayNoticeLoaded;
+        if (L.mush && L.pc && L.lm) fireTodayNoticeOnce();
+    };
+    setTimeout(fireTodayNoticeOnce, 4000);
 
     // 計算今日提醒中「期間特殊金盆」活動的領取狀態（可領 / 已領冷卻中）
     function getTodayNoticeClaimSummary(ev) {
@@ -9821,10 +10055,12 @@ function layoutWeekEvents(weekEvents) {
         const container = document.getElementById('today-notice-list');
         if (!container) return;
 
+        const newItemsHtml = buildTodayNewItemsHtml();
+
         if (!events || events.length === 0) {
-            container.innerHTML = `
-                <div style="text-align:center; padding:24px 12px; color:#64748b;">
-                    <div style="font-size:38px; margin-bottom:8px;">🌱</div>
+            container.innerHTML = newItemsHtml + `
+                <div style="text-align:center; padding:${newItemsHtml ? '10px 12px' : '24px 12px'}; color:#64748b;">
+                    <div style="font-size:${newItemsHtml ? '28px' : '38px'}; margin-bottom:8px;">🌱</div>
                     <div style="font-size:14px; font-weight:800; color:#334155;">今日目前無特殊活動</div>
                     <div style="font-size:12px; margin-top:4px;">好好享受散步採集、打菇與收集明信片的時光吧！</div>
                 </div>
@@ -9832,7 +10068,7 @@ function layoutWeekEvents(weekEvents) {
             return;
         }
 
-        let html = `
+        let html = newItemsHtml + `
             <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:8px 12px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                 <div style="display:flex; align-items:center; gap:6px;">
                     <span style="font-size:17px;">📢</span>
@@ -12801,7 +13037,9 @@ const distKey = `${cityName}__${distName}`;
         }
         const mushSearchKw = mushSearchVal.split(/\s+/).filter(Boolean);
 
+        const isMushTodayOnly = Boolean(window._todayOnlyFilter && window._todayOnlyFilter.mushroom);
         const mushMatchesKeywordOnly = (item) => {
+            if (isMushTodayOnly && typeof isItemAddedToday === 'function' && !isItemAddedToday(item, 'mush')) return false;
             if (selectedMushPlayer) {
                 if (!mushHasPlayer(item, selectedMushPlayer, selectedMushPlayerMode)) return false;
             }
@@ -12870,8 +13108,13 @@ const distKey = `${cityName}__${distName}`;
                 </span>`
                 : '';
 
+            const todayFilterBadge = isMushTodayOnly
+                ? `<button type="button" onclick="clearTodayOnlyFilter('mushroom')" style="padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:800; cursor:pointer; background:#eff6ff; color:#1d4ed8; border:1.5px solid #60a5fa; display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">🆕 今日新增 (${cntAll}) ✕</button>`
+                : '';
+
             qfBar.innerHTML = `
                 <div class="mush-qf-pills" style="display:flex; flex-wrap:wrap; gap:5px; align-items:center;">
+                    ${todayFilterBadge}
                     ${playerFilterBadge}
                     <button type="button" onclick="setMushQuickFilter('all')" style="${pillStyle(mushQuickFilter === 'all', '#1e293b', '#ffffff', '#1e293b')}">全部 (${cntAll})</button>
                     <button type="button" onclick="setMushQuickFilter('active')" style="${pillStyle(mushQuickFilter === 'active', '#dcfce7', '#15803d', '#86efac')}">🟢 追蹤中 (${cntActive})</button>
@@ -13034,7 +13277,9 @@ const distKey = `${cityName}__${distName}`;
         let customStartMs = null;
         let customEndMs = null;
         let hasActiveTimeFilter = false;
-        if (recentFilter === 'custom_days') {
+        if (recentFilter === 'today') {
+            hasActiveTimeFilter = true;
+        } else if (recentFilter === 'custom_days') {
             const daysInput = document.getElementById('postcard-custom-days');
             const parsedDays = daysInput ? parseInt(daysInput.value, 10) : NaN;
             if (Number.isFinite(parsedDays) && parsedDays > 0) {
@@ -13156,13 +13401,21 @@ const distKey = `${cityName}__${distName}`;
             if (filterState === 'uncollected' && isCol) return false;
             if (filterState === 'fav' && !cloudPcFav.includes(item.id)) return false;
             
+            if (currentMode === 'goldbasin' && window._todayOnlyFilter && window._todayOnlyFilter.goldbasin) {
+                if (!isItemAddedToday(item, 'sg')) return false;
+            }
+
             if (hasActiveTimeFilter) {
-                const itemTime = getCreatedAt(item.id);
-                if (customDaysMs !== null) {
-                    if (now - itemTime > customDaysMs) return false;
+                if (recentFilter === 'today') {
+                    if (!isItemAddedToday(item, currentMode === 'goldbasin' ? 'sg' : 'pc')) return false;
                 } else {
-                    if (customStartMs !== null && itemTime < customStartMs) return false;
-                    if (customEndMs !== null && itemTime > customEndMs) return false;
+                    const itemTime = getCreatedAt(item.id);
+                    if (customDaysMs !== null) {
+                        if (now - itemTime > customDaysMs) return false;
+                    } else {
+                        if (customStartMs !== null && itemTime < customStartMs) return false;
+                        if (customEndMs !== null && itemTime > customEndMs) return false;
+                    }
                 }
             }
             
@@ -13777,6 +14030,30 @@ const distKey = `${cityName}__${distName}`;
             }
             window._lastPcSearchSig = pcSearchVal;
         }
+        // 切換至「🆕 今日新增」時自動展開分類一次，方便直接瀏覽新增卡片
+        if (currentMode === 'postcard' && window._lastPcRecentSig !== recentFilter) {
+            if (recentFilter === 'today') {
+                knownPostcardGroups.forEach(id => {
+                    if (id.startsWith('post-')) collapsedGroups.delete(id);
+                });
+            }
+            window._lastPcRecentSig = recentFilter;
+        }
+
+        const isPcTodayBanner = (currentMode === 'postcard' && recentFilter === 'today');
+        const isGbTodayBanner = (currentMode === 'goldbasin' && window._todayOnlyFilter && window._todayOnlyFilter.goldbasin);
+        if (isPcTodayBanner || isGbTodayBanner) {
+            const banner = document.createElement('div');
+            banner.style.cssText = 'grid-column: 1 / -1; width: 100%; box-sizing: border-box; background: #eff6ff; border: 1px solid #93c5fd; border-radius: 10px; padding: 8px 12px; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;';
+            const clearArg = isPcTodayBanner ? 'postcard' : 'goldbasin';
+            const labelType = isPcTodayBanner ? '明信片' : '特殊金盆';
+            banner.innerHTML = `
+                <span style="font-size:12.5px; font-weight:800; color:#1e40af;">🆕 目前僅顯示今日新增${labelType}（共 ${filteredPc.length} 筆）</span>
+                <button type="button" onclick="clearTodayOnlyFilter('${clearArg}')" style="background:#ffffff; color:#1d4ed8; border:1px solid #93c5fd; border-radius:7px; padding:3px 10px; font-size:11.5px; font-weight:800; cursor:pointer;">✕ 顯示全部</button>
+            `;
+            pcEl.appendChild(banner);
+        }
+
         const favSetForGroup = new Set(Array.isArray(cloudFavorites) ? cloudFavorites : []);
 
         Object.keys(pcGroups).sort(typeOrder).forEach(type => {
@@ -13911,7 +14188,7 @@ const distKey = `${cityName}__${distName}`;
                             }
                             knownPostcardGroups.add(topId);
                         }
-                        const isTopCol = collapsedGroups.has(topId) && gbStatusFilter === 'all' && !isSearching;
+                        const isTopCol = collapsedGroups.has(topId) && gbStatusFilter === 'all' && !isSearching && !(window._todayOnlyFilter && window._todayOnlyFilter.goldbasin);
                         
                         let claimableTopCount = 0;
                         let missingTopCount = 0;
@@ -13999,7 +14276,7 @@ const distKey = `${cityName}__${distName}`;
                                 const actId = 'pc-act-' + tName + '-' + mainAct;
                                 if (!knownPostcardGroups.has(actId)) { collapsedGroups.add(actId); knownPostcardGroups.add(actId); }
                                 // 若使用者點選「🎁 今日可領」快篩或正在搜尋，自動展開活動方便直接看卡片
-                                const isActCol = collapsedGroups.has(actId) && gbStatusFilter !== 'claimable' && !isSearching;
+                                const isActCol = collapsedGroups.has(actId) && gbStatusFilter !== 'claimable' && !isSearching && !(window._todayOnlyFilter && window._todayOnlyFilter.goldbasin);
                                 const ah = document.createElement('div');
                                 ah.className = 'sq-group-header';
                                 
