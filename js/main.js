@@ -13725,7 +13725,96 @@ const distKey = `${cityName}__${distName}`;
             pcGroups[type].push(item); 
         });
 
-        const createPostcardCardElement = (item, currentType, isCountdownCard = false) => {
+        window._pcCardVariantIndex = window._pcCardVariantIndex || {};
+        window._pcVariantRegistry = {};
+        window.switchPostcardVariant = function(groupKey, nextIdx, e) {
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+            const reg = window._pcVariantRegistry && window._pcVariantRegistry[groupKey];
+            if (!reg || !reg.variants || reg.variants.length <= 1) return;
+            const len = reg.variants.length;
+            const safeIdx = ((nextIdx % len) + len) % len;
+            window._pcCardVariantIndex[groupKey] = safeIdx;
+            const oldCard = document.querySelector(`[data-pc-variant-group="${CSS.escape ? CSS.escape(groupKey) : groupKey}"]`);
+            if (oldCard && typeof reg.buildCard === 'function') {
+                const newCard = reg.buildCard(safeIdx);
+                if (newCard) oldCard.replaceWith(newCard);
+            }
+        };
+
+        // 同種類且同座標（50 公尺內，或缺座標時同去重音名稱＋同國同城）的「現行 + 絕版」或「多版絕版」合併為同一張卡片
+        const groupPostcardVariants = (items) => {
+            if (!Array.isArray(items) || items.length <= 1 || !items.some(i => i && i.discontinued)) {
+                return (items || []).map(it => ({ variants: [it] }));
+            }
+            const meta = items.map(it => {
+                const loc = normalizeCountryAndCity(it.country, it.city);
+                return {
+                    item: it,
+                    coord: parseLatLonObj(it.coords),
+                    nameNorm: normalizeNameForDup(it.name),
+                    country: String(loc.country || '').trim().toLowerCase(),
+                    city: String(loc.city || '').trim().toLowerCase(),
+                    isDisc: it.discontinued === true
+                };
+            });
+            const canMergePair = (a, b) => {
+                // 兩張都是現行明信片時不合併，維持各自獨立卡片
+                if (!a.isDisc && !b.isDisc) return false;
+                if (a.coord && b.coord) {
+                    if (a.coord.norm && a.coord.norm === b.coord.norm) return true;
+                    return getDistanceFromLatLonInKm(a.coord.lat, a.coord.lon, b.coord.lat, b.coord.lon) <= 0.05;
+                }
+                if (a.nameNorm && b.nameNorm && a.nameNorm === b.nameNorm) {
+                    if (a.country && b.country && a.country === b.country) {
+                        if (!a.city || !b.city || a.city === b.city) return true;
+                    }
+                }
+                return false;
+            };
+            const groups = [];
+            for (let i = 0; i < meta.length; i++) {
+                const cur = meta[i];
+                let targetGroup = null;
+                for (let g = 0; g < groups.length; g++) {
+                    const members = groups[g];
+                    if (members.some(m => canMergePair(m, cur))) {
+                        targetGroup = members;
+                        break;
+                    }
+                }
+                if (targetGroup) {
+                    targetGroup.push(cur);
+                } else {
+                    groups.push([cur]);
+                }
+            }
+            return groups.map(members => {
+                if (members.length === 1) return { variants: [members[0].item] };
+                // 現行排前、絕版排後；同狀態內依建立時間由新到舊
+                members.sort((a, b) => {
+                    if (a.isDisc !== b.isDisc) return a.isDisc ? 1 : -1;
+                    return getCreatedAt(b.item.id) - getCreatedAt(a.item.id);
+                });
+                const activeCount = members.filter(m => !m.isDisc).length;
+                const discCount = members.filter(m => m.isDisc).length;
+                let aIdx = 0, dIdx = 0;
+                const labels = members.map(m => {
+                    if (!m.isDisc) {
+                        aIdx++;
+                        return activeCount > 1 ? `現行${aIdx}` : '現行';
+                    }
+                    dIdx++;
+                    return discCount > 1 ? `絕版${dIdx}` : '絕版';
+                });
+                return {
+                    groupKey: members[0].item.id,
+                    variants: members.map(m => m.item),
+                    labels
+                };
+            });
+        };
+
+        const createPostcardCardElement = (item, currentType, isCountdownCard = false, variantCtx = null) => {
             const safeC = toTW(escapeHtml(item.country)), safeT = escapeHtml(item.tag), safeI = escapeHtml(item.image);
             const favList = Array.isArray(cloudFavorites) ? cloudFavorites : [];
             const isFav = favList.includes(item.id);
@@ -13823,8 +13912,37 @@ const distKey = `${cityName}__${distName}`;
                 ? `<button class="btn-sm btn-default" style="flex:0 0 auto; padding:5px 6px; background:${hasClearBtn ? '#e0f2fe' : '#f8fafc'}; color:${hasClearBtn ? '#0284c7' : '#475569'}; border:1px solid ${hasClearBtn ? '#7dd3fc' : '#e2e8f0'};" onclick="toggleCardTimeSetter('${item.id}', event)" title="快速設定剩餘時間">⏱️</button>`
                 : '';
 
+            let variantBarHtml = '';
+            if (variantCtx && variantCtx.variants && variantCtx.variants.length > 1) {
+                const vList = variantCtx.variants;
+                const vLabels = variantCtx.labels || [];
+                const activeIdx = variantCtx.activeIdx || 0;
+                const safeGk = String(variantCtx.groupKey || item.id).replace(/'/g, "\\'");
+                if (vList.length <= 3) {
+                    const pills = vList.map((vItem, idx) => {
+                        const isAct = idx === activeIdx;
+                        const isDisc = vItem.discontinued === true;
+                        const vFavDot = favList.includes(vItem.id) ? '★' : '';
+                        const lbl = escapeHtml(vLabels[idx] || (isDisc ? '絕版' : '現行'));
+                        return `<button type="button" class="pc-variant-pill${isAct ? ' is-active' : ''}${isDisc ? ' is-disc' : ''}" onclick="switchPostcardVariant('${safeGk}', ${idx}, event)" title="切換檢視：${lbl}${vFavDot ? '（已收藏）' : ''}">${lbl}${vFavDot ? ' ' + vFavDot : ''}</button>`;
+                    }).join('');
+                    variantBarHtml = `<div class="pc-variant-bar" onclick="event.stopPropagation()">${pills}</div>`;
+                } else {
+                    const curLbl = escapeHtml(vLabels[activeIdx] || (item.discontinued ? '絕版' : '現行'));
+                    const curDiscCls = item.discontinued ? ' is-disc' : '';
+                    variantBarHtml = `<div class="pc-variant-bar" onclick="event.stopPropagation()">
+                        <button type="button" class="pc-variant-nav-btn" onclick="switchPostcardVariant('${safeGk}', ${activeIdx - 1}, event)" title="上一版">◀</button>
+                        <span class="pc-variant-nav-lbl${curDiscCls}">${curLbl} (${activeIdx + 1}/${vList.length})</span>
+                        <button type="button" class="pc-variant-nav-btn" onclick="switchPostcardVariant('${safeGk}', ${activeIdx + 1}, event)" title="下一版">▶</button>
+                    </div>`;
+                }
+            }
+
             const card = document.createElement('div');
             card.className = `grid-card ${isReady ? 'alert-pulse' : ''} ${isDuplicate ? 'duplicate-card' : ''}`;
+            if (variantCtx && variantCtx.groupKey) {
+                card.setAttribute('data-pc-variant-group', variantCtx.groupKey);
+            }
             card.innerHTML = `
                 <div class="card-img-box" style="position:relative;">
                     ${imgHtml}
@@ -13835,6 +13953,7 @@ const distKey = `${cityName}__${distName}`;
                         <button class="card-star-btn ${isFav ? 'active' : 'inactive'}" onclick="toggleCollectPostcard('${item.id}')" title="${isFav ? '已收藏 (點擊取消)' : '標記為已收藏'}">${isFav ? '⭐' : '✰'}</button>
                     </div>
                 </div>
+                ${variantBarHtml}
                 <div class="card-body pc-card-body">
                     <div class="card-title pc-card-title" title="${escapeHtml(item.name)}">${tzBadge}${escapeHtml(item.name)}</div>
                     ${safeSubname ? `<div class="pc-card-subname" title="${safeSubname}" style="font-size:11px; color:#64748b; font-weight:600; margin-top:-2px; line-height:1.25; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${safeSubname}</div>` : ''}
@@ -14482,7 +14601,37 @@ const distKey = `${cityName}__${distName}`;
                         }
                     });
                 } else {
-                    pcGroups[type].forEach(item => renderItem(item, type));
+                    if (currentMode === 'postcard' && type !== '特殊金盆') {
+                        const preferDiscDefault = pcSearchVal.includes('絕版');
+                        const variantGroups = groupPostcardVariants(pcGroups[type]);
+                        variantGroups.forEach(vg => {
+                            if (vg.variants.length === 1) {
+                                renderItem(vg.variants[0], type);
+                                return;
+                            }
+                            vCount += vg.variants.length;
+                            const gk = vg.groupKey;
+                            let savedIdx = window._pcCardVariantIndex[gk];
+                            if (typeof savedIdx !== 'number' || savedIdx < 0 || savedIdx >= vg.variants.length) {
+                                if (preferDiscDefault) {
+                                    const firstDisc = vg.variants.findIndex(v => v.discontinued);
+                                    savedIdx = firstDisc >= 0 ? firstDisc : 0;
+                                } else {
+                                    savedIdx = 0;
+                                }
+                            }
+                            const buildVariantCard = (idx) => createPostcardCardElement(vg.variants[idx], type, false, {
+                                groupKey: gk,
+                                variants: vg.variants,
+                                labels: vg.labels,
+                                activeIdx: idx
+                            });
+                            window._pcVariantRegistry[gk] = { variants: vg.variants, labels: vg.labels, buildCard: buildVariantCard };
+                            pcEl.appendChild(buildVariantCard(savedIdx));
+                        });
+                    } else {
+                        pcGroups[type].forEach(item => renderItem(item, type));
+                    }
                 }
             }
         });
