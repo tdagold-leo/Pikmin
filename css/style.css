@@ -4079,11 +4079,11 @@
             gap: 8px;
         }
         .pc-upload-thumb {
-            width: 50px;
-            height: 36px;
+            width: 84px;
+            height: 56px;
             object-fit: cover;
-            border-radius: 6px;
-            border: 1px solid rgba(15, 23, 42, 0.12);
+            border-radius: 7px;
+            border: 1px solid rgba(15, 23, 42, 0.14);
             flex-shrink: 0;
             cursor: pointer;
         }
@@ -4148,18 +4148,18 @@
         }
         .pc-batch-thumb-item {
             position: relative;
-            width: 52px;
-            height: 38px;
-            border-radius: 6px;
+            width: 112px;
+            height: 75px;
+            border-radius: 8px;
             overflow: hidden;
-            border: 2px solid #cbd5e1;
+            border: 2.5px solid #cbd5e1;
             flex-shrink: 0;
             background: #ffffff;
             cursor: pointer;
         }
         .pc-batch-thumb-item.is-active {
             border-color: #4f46e5;
-            box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.25);
+            box-shadow: 0 0 0 2.5px rgba(79, 70, 229, 0.28);
         }
         .pc-batch-thumb-item.is-done {
             border-color: #22c55e;
@@ -4177,14 +4177,15 @@
         }
         .pc-batch-thumb-badge {
             position: absolute;
-            right: 2px;
-            bottom: 2px;
-            font-size: 9px;
-            line-height: 1;
-            background: rgba(15, 23, 42, 0.78);
+            right: 3px;
+            bottom: 3px;
+            font-size: 11px;
+            line-height: 1.1;
+            background: rgba(15, 23, 42, 0.8);
             color: #ffffff;
-            padding: 1px 3px;
-            border-radius: 4px;
+            padding: 2px 5px;
+            border-radius: 5px;
+            font-weight: 700;
         }
         /* 三欄圖牆模式 (Gallery / Wall Mode) */
         #postcard-container.pc-wall-mode {
