@@ -39,7 +39,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 
     <!-- OpenCC-js 與 MarkerClusterer 已改為背景延後／按需載入，不阻塞首屏渲染 -->
-    <link rel="stylesheet" href="css/style.css?v=202612202227">
+    <link rel="stylesheet" href="css/style.css?v=202612230229">
 </head>
 <body>
 
@@ -357,6 +357,14 @@
                     <div class="settings-tool-meta">
                         <div class="settings-tool-name">圖片座標擷取</div>
                         <div class="settings-tool-desc">截圖辨識經緯度</div>
+                    </div>
+                    <span class="settings-tool-arrow">›</span>
+                </button>
+                <button type="button" class="settings-tool-tile settings-tool-tile-wide" onclick="enterNavEditMode()">
+                    <span class="settings-tool-icon">🎛️</span>
+                    <div class="settings-tool-meta">
+                        <div class="settings-tool-name">調整主頁按鈕</div>
+                        <div class="settings-tool-desc">長按導覽列也可拖曳排序</div>
                     </div>
                     <span class="settings-tool-arrow">›</span>
                 </button>
@@ -1330,6 +1338,18 @@
             <span>設定</span>
         </button>
     </nav>
+    <div id="nav-edit-toolbar" class="nav-edit-toolbar" style="display:none;">
+        <span class="nav-edit-hint">✋ 拖曳排序 · 點角標隱藏</span>
+        <div class="nav-edit-toolbar-btns">
+            <button type="button" class="nav-edit-tb-btn" onclick="resetFabPosition()" title="重置「＋」懸浮按鈕回預設位置">📍 重置＋</button>
+            <button type="button" class="nav-edit-tb-btn" onclick="resetNavCustomization()" title="恢復預設順序與顯示">🔄 預設</button>
+            <button type="button" class="nav-edit-tb-btn primary" onclick="exitNavEditMode()">✅ 完成</button>
+        </div>
+    </div>
+    <div id="nav-edit-onboarding-tip" class="nav-edit-onboarding-tip" style="display:none;">
+        <span>💡 長按導覽列可自訂按鈕順序／隱藏，按住「＋」可拖曳位置</span>
+        <button type="button" class="nav-edit-tip-btn" onclick="dismissNavOnboardingTip()">知道了</button>
+    </div>
     <div id="nav-scratchpad-menu" class="nav-scratchpad-menu" style="display:none;" role="menu"></div>
 
     <button id="main-fab" class="fab" onclick="openAddModal()">+</button>
@@ -2361,8 +2381,8 @@
     </div>
 
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script>const APP_VERSION = "2026.12.20.2227";</script>
-    <script defer src="js/main.js?v=202612202058"></script>
+    <script>const APP_VERSION = "2026.12.23.0229";</script>
+    <script defer src="js/main.js?v=202612230229"></script>
     <script defer src="js/autofill.js?v=202612101830"></script>
 </body>
 </html>

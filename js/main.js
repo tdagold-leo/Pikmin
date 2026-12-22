@@ -949,7 +949,10 @@ function refreshWriteAccess() {
     // 這只是讓畫面不要出現按了也不能用的按鈕，真正的防線是
     // requireApproved()＋資料庫規則，就算按鈕被繞過也寫不進去。
     var fab = document.getElementById('main-fab');
-    if (fab) fab.style.display = isApproved ? '' : 'none';
+    var hideFabTabs = (typeof currentMode !== 'undefined') && (currentMode === 'settings' || currentMode === 'cloud' || currentMode === 'ocr' || currentMode === 'map' || currentMode === 'coco' || currentMode === 'family');
+    if (fab) fab.style.display = (isApproved && !hideFabTabs) ? 'flex' : 'none';
+    if (typeof window.applyFabPosition === 'function') window.applyFabPosition();
+    if (typeof window.pushUiLayoutPrefsIfNeeded === 'function') window.pushUiLayoutPrefsIfNeeded();
 
     // 審核清單與成員清單：只有擁有者看得到
     var approvalBox = document.getElementById('approval-list-container');
@@ -3386,6 +3389,7 @@ auth.onAuthStateChanged(function(user) {
         if (window._familyLastListenerRef) { window._familyLastListenerRef.off(); window._familyLastListenerRef = null; }
         if (window._dupIgnoreListenerRef) { window._dupIgnoreListenerRef.off(); window._dupIgnoreListenerRef = null; }
         if (calEventsListenerRef) { calEventsListenerRef.off(); calEventsListenerRef = null; }
+        if (window._uiPrefsListenerRef) { window._uiPrefsListenerRef.off(); window._uiPrefsListenerRef = null; }
         if (inputId) {
             statusEl.innerText = '已連線🟢'; statusEl.classList.add('active');
             if(indicator) indicator.innerText = '🟢 已連線';
@@ -3531,6 +3535,9 @@ auth.onAuthStateChanged(function(user) {
                     } catch(e) {}
                 }
             });
+            if (typeof window.bindUiLayoutCloudSync === 'function') {
+                window.bindUiLayoutCloudSync(inputId);
+            }
         } else {
             statusEl.innerText = '未啟用'; statusEl.classList.remove('active');
             if(indicator) indicator.innerText = '⚪ 未連線';
@@ -17983,3 +17990,497 @@ window.closeGbCalDayDrawer = closeGbCalDayDrawer;
 window.selectGbCalDate = selectGbCalDate;
 window.viewGoldbasinActList = viewGoldbasinActList;
 window.toggleGbCalFilter = toggleGbCalFilter;
+
+// ===== 主頁按鈕順序、顯示與懸浮「＋」位置自訂（支援隨同步代號跨裝置同步） =====
+(function() {
+    const UI_PREFS_STORAGE_KEY = 'pikmin_ui_layout_prefs';
+    const NAV_ITEMS_META = [
+        { key: 'map', domId: 'nav-map', icon: '🗺️', label: '地圖', isTab: true },
+        { key: 'landmark', domId: 'nav-landmark', icon: '🚩', label: '純點', isTab: true },
+        { key: 'postcard', domId: 'nav-postcard', icon: '🖼️', label: '明信片', isTab: true },
+        { key: 'mushroom', domId: 'nav-mushroom', icon: '🍄', label: '巨菇', isTab: true },
+        { key: 'goldbasin', domId: 'nav-goldbasin', icon: '🏺', label: '特殊金盆', isTab: true },
+        { key: 'copy-scratchpad', domId: 'nav-copy-scratchpad', icon: '📋', label: '複製暫存', isTab: false },
+        { key: 'settings', domId: 'nav-settings', icon: '⚙️', label: '設定', isTab: true, lockedVisible: true }
+    ];
+    const DEFAULT_NAV_ORDER = NAV_ITEMS_META.map(x => x.key);
+    const VALID_KEYS = new Set(DEFAULT_NAV_ORDER);
+    const META_BY_KEY = {};
+    NAV_ITEMS_META.forEach(x => { META_BY_KEY[x.key] = x; });
+
+    function sanitizePos(p) {
+        if (!p || typeof p !== 'object') return null;
+        const x = Number(p.xPct);
+        const y = Number(p.yPct);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+        return {
+            xPct: Math.max(0, Math.min(100, Math.round(x * 100) / 100)),
+            yPct: Math.max(0, Math.min(100, Math.round(y * 100) / 100))
+        };
+    }
+
+    function normalizeUiPrefs(raw) {
+        const order = [];
+        if (raw && Array.isArray(raw.navOrder)) {
+            raw.navOrder.forEach(k => {
+                if (typeof k === 'string' && VALID_KEYS.has(k) && !order.includes(k)) {
+                    order.push(k);
+                }
+            });
+        }
+        DEFAULT_NAV_ORDER.forEach(k => {
+            if (!order.includes(k)) order.push(k);
+        });
+
+        const hidden = [];
+        if (raw && Array.isArray(raw.navHidden)) {
+            raw.navHidden.forEach(k => {
+                if (typeof k === 'string' && VALID_KEYS.has(k) && k !== 'settings' && !hidden.includes(k)) {
+                    hidden.push(k);
+                }
+            });
+        }
+
+        return {
+            navOrder: order,
+            navHidden: hidden,
+            fabPosMobile: sanitizePos(raw && raw.fabPosMobile),
+            fabPosDesktop: sanitizePos(raw && raw.fabPosDesktop),
+            updatedAt: (raw && Number.isFinite(Number(raw.updatedAt))) ? Number(raw.updatedAt) : 0
+        };
+    }
+
+    function loadLocalUiPrefs() {
+        try {
+            const str = localStorage.getItem(UI_PREFS_STORAGE_KEY);
+            if (str) return normalizeUiPrefs(JSON.parse(str));
+        } catch (e) {}
+        return normalizeUiPrefs(null);
+    }
+
+    let uiPrefs = loadLocalUiPrefs();
+    let lastCloudUpdatedAt = 0;
+    let isNavEditMode = false;
+
+    function getSafeSyncKey(id) {
+        return String(id || '').trim().replace(/[.#$\[\]\/]/g, '_');
+    }
+
+    function saveLocalOnly() {
+        try {
+            localStorage.setItem(UI_PREFS_STORAGE_KEY, JSON.stringify(uiPrefs));
+        } catch (e) {}
+    }
+
+    function pushToCloud() {
+        if (!currentSyncId || !canWriteBackground()) return;
+        const safeKey = getSafeSyncKey(currentSyncId);
+        if (!safeKey) return;
+        lastCloudUpdatedAt = uiPrefs.updatedAt;
+        dbRef('settings/userUiPrefs/' + safeKey).set(uiPrefs).catch(() => {});
+    }
+
+    window.pushUiLayoutPrefsIfNeeded = function() {
+        if (!currentSyncId || !canWriteBackground()) return;
+        if (uiPrefs.updatedAt > 0 && uiPrefs.updatedAt > lastCloudUpdatedAt) {
+            pushToCloud();
+        }
+    };
+
+    function persistAndApply() {
+        uiPrefs.updatedAt = Date.now();
+        saveLocalOnly();
+        applyNavLayout();
+        window.applyFabPosition();
+        pushToCloud();
+    }
+
+    function ensureVisBadges() {
+        const hiddenSet = new Set(uiPrefs.navHidden);
+        NAV_ITEMS_META.forEach(meta => {
+            if (meta.lockedVisible) return;
+            const btn = document.getElementById(meta.domId);
+            if (!btn) return;
+            let badge = btn.querySelector('.nav-vis-badge');
+            if (!badge) {
+                badge = document.createElement('span');
+                badge.className = 'nav-vis-badge';
+                badge.addEventListener('pointerdown', (e) => {
+                    e.stopPropagation();
+                });
+                badge.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    window.toggleNavItemVisibility(meta.key);
+                });
+                btn.appendChild(badge);
+            }
+            const isHidden = hiddenSet.has(meta.key);
+            badge.textContent = isHidden ? '+' : '✕';
+            badge.title = isHidden ? '點擊恢復顯示' : '點擊隱藏此按鈕';
+        });
+    }
+
+    function applyNavLayout() {
+        const nav = document.querySelector('nav.bottom-nav');
+        if (!nav) return;
+        const hiddenSet = new Set(uiPrefs.navHidden);
+        uiPrefs.navOrder.forEach(key => {
+            const meta = META_BY_KEY[key];
+            if (!meta) return;
+            const btn = document.getElementById(meta.domId);
+            if (!btn) return;
+            btn.dataset.navKey = key;
+            btn.classList.toggle('nav-item-hidden', !meta.lockedVisible && hiddenSet.has(key));
+            nav.appendChild(btn);
+        });
+        ensureVisBadges();
+
+        // 若目前所在的主分頁在非編輯模式下被隱藏，自動切到第一個可見的主分頁
+        if (!isNavEditMode && typeof currentMode === 'string' && META_BY_KEY[currentMode] && META_BY_KEY[currentMode].isTab && hiddenSet.has(currentMode)) {
+            const fallbackTab = uiPrefs.navOrder.find(k => META_BY_KEY[k] && META_BY_KEY[k].isTab && !hiddenSet.has(k)) || 'settings';
+            if (typeof switchTab === 'function') switchTab(fallbackTab);
+        }
+    }
+
+    const NAV_TIP_SEEN_KEY = 'pikmin_nav_edit_tip_seen';
+
+    window.dismissNavOnboardingTip = function() {
+        const tip = document.getElementById('nav-edit-onboarding-tip');
+        if (tip) tip.style.display = 'none';
+        try { localStorage.setItem(NAV_TIP_SEEN_KEY, '1'); } catch (e) {}
+    };
+
+    function maybeShowNavOnboardingTip() {
+        try {
+            if (localStorage.getItem(NAV_TIP_SEEN_KEY) === '1') return;
+        } catch (e) {}
+        setTimeout(() => {
+            if (isNavEditMode) return;
+            const tip = document.getElementById('nav-edit-onboarding-tip');
+            if (tip) tip.style.display = 'flex';
+        }, 1500);
+    }
+
+    window.enterNavEditMode = function() {
+        if (isNavEditMode) return;
+        isNavEditMode = true;
+        window.dismissNavOnboardingTip();
+        const nav = document.querySelector('nav.bottom-nav');
+        const toolbar = document.getElementById('nav-edit-toolbar');
+        const menu = document.getElementById('nav-scratchpad-menu');
+        if (menu) menu.style.display = 'none';
+        if (nav) nav.classList.add('nav-edit-mode');
+        if (toolbar) toolbar.style.display = 'flex';
+        ensureVisBadges();
+    };
+
+    window.exitNavEditMode = function() {
+        if (!isNavEditMode) return;
+        isNavEditMode = false;
+        const nav = document.querySelector('nav.bottom-nav');
+        const toolbar = document.getElementById('nav-edit-toolbar');
+        if (nav) nav.classList.remove('nav-edit-mode');
+        if (toolbar) toolbar.style.display = 'none';
+        applyNavLayout();
+    };
+
+    window.applyFabPosition = function() {
+        const fab = document.getElementById('main-fab');
+        const isDesktop = window.innerWidth >= 1024;
+        const pos = isDesktop ? uiPrefs.fabPosDesktop : uiPrefs.fabPosMobile;
+        if (!fab) return;
+        if (!pos) {
+            fab.style.left = '';
+            fab.style.top = '';
+            fab.style.right = '';
+            fab.style.bottom = '';
+            return;
+        }
+        const fabW = fab.offsetWidth || (isDesktop ? 52 : 56);
+        const fabH = fab.offsetHeight || (isDesktop ? 52 : 56);
+        const availW = Math.max(1, window.innerWidth - fabW);
+        const availH = Math.max(1, window.innerHeight - fabH);
+        const rawLeft = Math.round(availW * (pos.xPct / 100));
+        const rawTop = Math.round(availH * (pos.yPct / 100));
+        const clampedLeft = Math.max(8, Math.min(Math.max(8, window.innerWidth - fabW - 8), rawLeft));
+        const clampedTop = Math.max(8, Math.min(Math.max(8, window.innerHeight - fabH - 8), rawTop));
+
+        fab.style.left = clampedLeft + 'px';
+        fab.style.top = clampedTop + 'px';
+        fab.style.right = 'auto';
+        fab.style.bottom = 'auto';
+    };
+
+    function initDirectNavEdit() {
+        const nav = document.querySelector('nav.bottom-nav');
+        if (!nav) return;
+
+        let longPressTimer = null;
+        let lpStartX = 0;
+        let lpStartY = 0;
+        let suppressClickOnce = false;
+
+        let dragBtn = null;
+        let dragKey = null;
+        let dragPointerId = null;
+        let orderChanged = false;
+
+        // 編輯模式下攔截原本的點擊（切換分頁／複製暫存），僅允許操作右上角隱藏／顯示角標
+        nav.addEventListener('click', (e) => {
+            if (e.target && e.target.closest && e.target.closest('.nav-vis-badge')) return;
+            if (isNavEditMode || suppressClickOnce) {
+                suppressClickOnce = false;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }
+        }, true);
+
+        const clearLongPress = () => {
+            if (longPressTimer) {
+                clearTimeout(longPressTimer);
+                longPressTimer = null;
+            }
+        };
+
+        nav.addEventListener('pointerdown', (e) => {
+            if (e.button && e.button !== 0) return;
+            if (e.target && e.target.closest && e.target.closest('.nav-vis-badge')) return;
+            const btn = e.target && e.target.closest ? e.target.closest('.nav-item') : null;
+            if (!btn || !btn.dataset.navKey) return;
+
+            if (!isNavEditMode) {
+                // 「複製暫存」保留給長按選單，長按其餘 6 顆按鈕任一顆 0.6 秒即進入導覽列編輯模式
+                if (btn.dataset.navKey === 'copy-scratchpad') return;
+                lpStartX = e.clientX;
+                lpStartY = e.clientY;
+                clearLongPress();
+                longPressTimer = setTimeout(() => {
+                    longPressTimer = null;
+                    suppressClickOnce = true;
+                    window.enterNavEditMode();
+                }, 600);
+                return;
+            }
+
+            // 已在編輯模式：直接按住拖曳排序
+            dragBtn = btn;
+            dragKey = btn.dataset.navKey;
+            dragPointerId = e.pointerId;
+            orderChanged = false;
+            dragBtn.classList.add('nav-dragging');
+            try { nav.setPointerCapture(e.pointerId); } catch (err) {}
+        });
+
+        nav.addEventListener('pointermove', (e) => {
+            if (longPressTimer) {
+                if (Math.hypot(e.clientX - lpStartX, e.clientY - lpStartY) > 10) {
+                    clearLongPress();
+                }
+            }
+            if (!isNavEditMode || !dragBtn || e.pointerId !== dragPointerId) return;
+            e.preventDefault();
+
+            const isVertical = window.getComputedStyle(nav).flexDirection === 'column';
+            const items = Array.from(nav.querySelectorAll('.nav-item')).filter(el => el !== dragBtn);
+            for (let i = 0; i < items.length; i++) {
+                const other = items[i];
+                const rect = other.getBoundingClientRect();
+                const hit = isVertical
+                    ? (e.clientY >= rect.top && e.clientY <= rect.bottom)
+                    : (e.clientX >= rect.left && e.clientX <= rect.right);
+                if (!hit) continue;
+                const allNow = Array.from(nav.querySelectorAll('.nav-item'));
+                const dragIdx = allNow.indexOf(dragBtn);
+                const otherIdx = allNow.indexOf(other);
+                if (dragIdx < otherIdx) {
+                    nav.insertBefore(dragBtn, other.nextSibling);
+                } else {
+                    nav.insertBefore(dragBtn, other);
+                }
+                orderChanged = true;
+                break;
+            }
+        });
+
+        const finishNavPointer = (e) => {
+            clearLongPress();
+            if (!dragBtn || (e && e.pointerId !== dragPointerId)) return;
+            dragBtn.classList.remove('nav-dragging');
+            try { nav.releasePointerCapture(dragPointerId); } catch (err) {}
+            if (orderChanged) {
+                const newOrder = Array.from(nav.querySelectorAll('.nav-item'))
+                    .map(el => el.dataset.navKey)
+                    .filter(k => VALID_KEYS.has(k));
+                if (newOrder.length === DEFAULT_NAV_ORDER.length) {
+                    uiPrefs.navOrder = newOrder;
+                    persistAndApply();
+                }
+            }
+            dragBtn = null;
+            dragKey = null;
+            dragPointerId = null;
+            orderChanged = false;
+        };
+
+        nav.addEventListener('pointerup', finishNavPointer);
+        nav.addEventListener('pointercancel', finishNavPointer);
+
+        // 電腦版右鍵點導覽列按鈕（非複製暫存）也可快速進入編輯模式
+        nav.addEventListener('contextmenu', (e) => {
+            const btn = e.target && e.target.closest ? e.target.closest('.nav-item') : null;
+            if (!btn || btn.dataset.navKey === 'copy-scratchpad') return;
+            e.preventDefault();
+            if (!isNavEditMode) window.enterNavEditMode();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && isNavEditMode) window.exitNavEditMode();
+        });
+    }
+
+    window.toggleNavItemVisibility = function(key) {
+        const meta = META_BY_KEY[key];
+        if (!meta || meta.lockedVisible) return;
+        const idx = uiPrefs.navHidden.indexOf(key);
+        if (idx >= 0) {
+            uiPrefs.navHidden.splice(idx, 1);
+        } else {
+            uiPrefs.navHidden.push(key);
+        }
+        persistAndApply();
+    };
+
+    window.resetNavCustomization = function() {
+        uiPrefs.navOrder = [...DEFAULT_NAV_ORDER];
+        uiPrefs.navHidden = [];
+        persistAndApply();
+    };
+
+    window.resetFabPosition = function() {
+        const isDesktop = window.innerWidth >= 1024;
+        if (isDesktop) uiPrefs.fabPosDesktop = null;
+        else uiPrefs.fabPosMobile = null;
+        persistAndApply();
+    };
+
+    function initFabDrag() {
+        const fab = document.getElementById('main-fab');
+        if (!fab) return;
+
+        let activePointerId = null;
+        let startX = 0;
+        let startY = 0;
+        let originLeft = 0;
+        let originTop = 0;
+        let isDragging = false;
+        let suppressNextClick = false;
+
+        fab.addEventListener('click', (e) => {
+            if (suppressNextClick) {
+                suppressNextClick = false;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }
+        }, true);
+
+        fab.addEventListener('pointerdown', (e) => {
+            if (e.button && e.button !== 0) return;
+            const rect = fab.getBoundingClientRect();
+            activePointerId = e.pointerId;
+            startX = e.clientX;
+            startY = e.clientY;
+            originLeft = rect.left;
+            originTop = rect.top;
+            isDragging = false;
+        });
+
+        fab.addEventListener('pointermove', (e) => {
+            if (activePointerId === null || e.pointerId !== activePointerId) return;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+            if (!isDragging) {
+                if (Math.hypot(dx, dy) <= 6) return;
+                isDragging = true;
+                suppressNextClick = true;
+                fab.classList.add('fab-dragging');
+                try { fab.setPointerCapture(e.pointerId); } catch (err) {}
+            }
+            e.preventDefault();
+            const fabW = fab.offsetWidth || 54;
+            const fabH = fab.offsetHeight || 54;
+            const nextLeft = Math.max(8, Math.min(Math.max(8, window.innerWidth - fabW - 8), Math.round(originLeft + dx)));
+            const nextTop = Math.max(8, Math.min(Math.max(8, window.innerHeight - fabH - 8), Math.round(originTop + dy)));
+            fab.style.left = nextLeft + 'px';
+            fab.style.top = nextTop + 'px';
+            fab.style.right = 'auto';
+            fab.style.bottom = 'auto';
+        });
+
+        const finishDrag = (e) => {
+            if (activePointerId === null || (e && e.pointerId !== activePointerId)) return;
+            const wasDragging = isDragging;
+            if (wasDragging) {
+                fab.classList.remove('fab-dragging');
+                try { fab.releasePointerCapture(activePointerId); } catch (err) {}
+                const rect = fab.getBoundingClientRect();
+                const availW = Math.max(1, window.innerWidth - rect.width);
+                const availH = Math.max(1, window.innerHeight - rect.height);
+                const savedPos = sanitizePos({
+                    xPct: (rect.left / availW) * 100,
+                    yPct: (rect.top / availH) * 100
+                });
+                if (window.innerWidth >= 1024) uiPrefs.fabPosDesktop = savedPos;
+                else uiPrefs.fabPosMobile = savedPos;
+                persistAndApply();
+            }
+            activePointerId = null;
+            isDragging = false;
+        };
+
+        fab.addEventListener('pointerup', finishDrag);
+        fab.addEventListener('pointercancel', finishDrag);
+    }
+
+    window.bindUiLayoutCloudSync = function(syncId) {
+        const safeKey = getSafeSyncKey(syncId);
+        if (!safeKey) return;
+        if (window._uiPrefsListenerRef) {
+            window._uiPrefsListenerRef.off();
+            window._uiPrefsListenerRef = null;
+        }
+        window._uiPrefsListenerRef = dbRef('settings/userUiPrefs/' + safeKey);
+        window._uiPrefsListenerRef.on('value', (snap) => {
+            const val = snap.val();
+            if (val && typeof val === 'object') {
+                const remote = normalizeUiPrefs(val);
+                lastCloudUpdatedAt = remote.updatedAt || 0;
+                if ((remote.updatedAt || 0) >= (uiPrefs.updatedAt || 0)) {
+                    uiPrefs = remote;
+                    saveLocalOnly();
+                    applyNavLayout();
+                    window.applyFabPosition();
+                } else if (canWriteBackground()) {
+                    pushToCloud();
+                }
+            } else if (uiPrefs.updatedAt > 0 && canWriteBackground()) {
+                pushToCloud();
+            }
+        });
+    };
+
+    // 啟動初始化
+    const initAll = () => {
+        applyNavLayout();
+        initDirectNavEdit();
+        initFabDrag();
+        window.applyFabPosition();
+        maybeShowNavOnboardingTip();
+    };
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initAll);
+    } else {
+        initAll();
+    }
+    window.addEventListener('resize', () => window.applyFabPosition());
+})();
