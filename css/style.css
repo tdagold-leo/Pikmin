@@ -1477,8 +1477,8 @@
 
         /* 大桌面螢幕 (> 1200px) */
         @media (min-width: 1201px) {
-            .app-content { max-width: 1400px; padding: 25px 40px; }
-            .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+            .app-content { max-width: none; width: 100%; padding: 25px 28px; box-sizing: border-box; }
+            .grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
             .app-header { padding: 14px 30px; }
             .app-header h2 { font-size: 22px; }
             .card-body { padding: 14px; }
@@ -4792,7 +4792,9 @@
     }
     .app-content {
         padding: 66px 24px 32px;
-        max-width: 1260px;
+        max-width: none;
+        width: 100%;
+        box-sizing: border-box;
     }
     .bottom-nav {
         top: 49px;
