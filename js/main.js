@@ -18630,7 +18630,7 @@ window._pcV2VariantRegistry = {};
 let _pcV2OpenMenuId = null;
 
 function getPostcardUiVersion() {
-    return localStorage.getItem('pikmin_pc_ui_version') === 'v2' ? 'v2' : 'v1';
+    return localStorage.getItem('pikmin_pc_ui_version') === 'v1' ? 'v1' : 'v2';
 }
 
 function initChristmasDecorations() {

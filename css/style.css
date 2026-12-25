@@ -8152,3 +8152,282 @@ body.pc-v2-active .pc-more-body {
     -webkit-touch-callout: none;
     touch-action: manipulation;
 }
+
+/* ===== 純點分頁 (#view-landmark) 與瀏覽次數膠囊深藍聖誕化 ===== */
+body.pc-v2-active .settings-counter-pill {
+    background: #121f38 !important;
+    border-color: #2b4573 !important;
+    color: #fef08a !important;
+}
+body.pc-v2-active #view-landmark .lm-page-header {
+    background: linear-gradient(135deg, #0f1d38 0%, #162b4d 100%) !important;
+    border: 1px solid #2b4573 !important;
+    color: #f8fafc !important;
+}
+body.pc-v2-active #view-landmark .lm-filter-panel {
+    background: #111d35 !important;
+    border: 1px solid #263f6b !important;
+    color: #f1f5f9 !important;
+    box-shadow: 0 8px 24px rgba(2, 6, 23, 0.45) !important;
+}
+body.pc-v2-active #view-landmark .lm-field-label {
+    color: #bae6fd !important;
+}
+body.pc-v2-active #view-landmark .lm-cream-select,
+body.pc-v2-active #view-landmark .lm-cream-input {
+    background: #0a1426 !important;
+    border: 1px solid #2b4573 !important;
+    color: #f1f5f9 !important;
+    color-scheme: dark;
+}
+body.pc-v2-active #view-landmark .lm-cream-input::placeholder {
+    color: #64748b !important;
+}
+body.pc-v2-active #view-landmark .lm-cat-collapse {
+    background: #0e182e !important;
+    border: 1px solid #243a63 !important;
+}
+body.pc-v2-active #view-landmark .lm-cat-summary {
+    color: #e0f2fe !important;
+}
+body.pc-v2-active #view-landmark .lm-cat-chevron {
+    background: #16284a !important;
+    border-color: #324f82 !important;
+    color: #bae6fd !important;
+}
+body.pc-v2-active #view-landmark .lm-status-pill,
+body.pc-v2-active #view-landmark .lm-cat-pill,
+body.pc-v2-active #view-landmark .lm-cat-action-btn {
+    background: #142442 !important;
+    border-color: #2b4573 !important;
+    color: #cbd5e1 !important;
+}
+body.pc-v2-active #view-landmark .lm-status-pill.active,
+body.pc-v2-active #view-landmark .lm-cat-pill.active {
+    background: linear-gradient(135deg, #dc2626, #b91c1c) !important;
+    border-color: #facc15 !important;
+    color: #fffbeb !important;
+}
+body.pc-v2-active #view-landmark #landmark-list > div,
+body.pc-v2-active #view-landmark .lm-card,
+body.pc-v2-active #view-landmark .empty-state {
+    background: #111d35 !important;
+    border-color: #263f6b !important;
+    color: #e2e8f0 !important;
+}
+body.pc-v2-active #view-landmark #landmark-list button {
+    background: #16284a !important;
+    border-color: #38bdf8 !important;
+    color: #bae6fd !important;
+}
+
+/* ===== 雪花結冰感 (Frosted Ice) 高還原版：厚積雪帽 + 立體大冰柱 + 冰霜發光框 ===== */
+/* 1. 螢幕四角結霜霧邊（冰晶感更明顯，不擋點擊） */
+body.pc-v2-active::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 59;
+    background:
+        radial-gradient(ellipse 36% 26% at 0% 0%, rgba(224, 242, 254, 0.28) 0%, rgba(125, 211, 252, 0.09) 45%, transparent 72%),
+        radial-gradient(ellipse 36% 26% at 100% 0%, rgba(224, 242, 254, 0.28) 0%, rgba(125, 211, 252, 0.09) 45%, transparent 72%),
+        radial-gradient(ellipse 30% 22% at 0% 100%, rgba(186, 230, 253, 0.2) 0%, transparent 70%),
+        radial-gradient(ellipse 30% 22% at 100% 100%, rgba(186, 230, 253, 0.2) 0%, transparent 70%);
+    box-shadow: inset 0 0 46px rgba(186, 230, 253, 0.18);
+}
+
+/* 2. 頂欄下方：立體尖銳長冰柱 (SVG) + 垂弧燈串 */
+body.pc-v2-active .xmas-lights-bar {
+    height: 44px;
+    top: 48px;
+    padding-top: 6px;
+}
+body.pc-v2-active .xmas-lights-bar::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 16px;
+    background-repeat: repeat-x;
+    background-size: 140px 16px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='16' viewBox='0 0 140 16'%3E%3Cpath d='M0,2 Q70,15 140,2' fill='none' stroke='%2394a3b8' stroke-width='1.6' stroke-opacity='0.65'/%3E%3C/svg%3E");
+    background-color: transparent;
+}
+body.pc-v2-active .xmas-lights-bar::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 38px;
+    pointer-events: none;
+    background-repeat: repeat-x;
+    background-size: 260px 38px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='38' viewBox='0 0 260 38'%3E%3Cdefs%3E%3ClinearGradient id='ice' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.95'/%3E%3Cstop offset='38%25' stop-color='%23e0f2fe' stop-opacity='0.78'/%3E%3Cstop offset='78%25' stop-color='%237dd3fc' stop-opacity='0.48'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0.08'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L260,0 L260,6 C252,7 248,26 244,35 C240,24 238,9 230,7 C222,6 218,18 214,22 C210,16 207,7 196,6 C186,7 182,22 178,29 C174,20 171,7 160,6 C152,6 148,14 144,17 C140,12 136,6 124,6 C114,8 110,27 105,36 C100,25 97,8 88,6 C78,6 74,17 70,21 C66,15 62,6 50,6 C41,7 37,24 32,32 C27,22 24,7 14,6 C7,6 4,14 0,16 Z' fill='url(%23ice)'/%3E%3C/svg%3E");
+    filter: drop-shadow(0 3px 6px rgba(125, 211, 252, 0.45));
+    opacity: 0.95;
+}
+body.pc-v2-active .xmas-bulb {
+    margin-top: 8px;
+    z-index: 2;
+}
+
+/* 3. 卡片頂部厚積雪結冰框 + 左右長垂冰角（加上外框內距與圖片圓角，與明信片白邊拉出立體層次） */
+body.pc-v2-active .pc-v2-card,
+body.pc-v2-active .settings-card,
+body.pc-v2-active #view-landmark .lm-filter-panel,
+body.pc-v2-active .grid-card {
+    position: relative;
+    background: linear-gradient(180deg, rgba(28, 52, 92, 0.92) 0%, rgba(12, 24, 48, 0.96) 100%) !important;
+    border: 2px solid rgba(186, 230, 253, 0.72) !important;
+    box-shadow:
+        inset 0 0 20px rgba(186, 230, 253, 0.26),
+        inset 0 3px 8px rgba(255, 255, 255, 0.35),
+        0 0 16px rgba(125, 211, 252, 0.26),
+        0 10px 26px rgba(2, 6, 23, 0.58) !important;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+body.pc-v2-active .pc-v2-grid:not(.is-list) .pc-v2-card {
+    padding: 9px 9px 2px;
+}
+body.pc-v2-active .pc-v2-grid:not(.is-list) .pc-v2-img-wrap {
+    border-radius: 9px;
+    border: 1px solid rgba(186, 230, 253, 0.32);
+    box-shadow: 0 3px 10px rgba(2, 6, 23, 0.45);
+}
+body.pc-v2-active .pc-v2-grid:not(.is-list) .pc-v2-body {
+    padding: 9px 3px 8px;
+}
+body.pc-v2-active .pc-v2-card::before,
+body.pc-v2-active .grid-card::before,
+body.pc-v2-active .settings-card::before {
+    content: '';
+    position: absolute;
+    top: -2px;
+    left: -2px;
+    right: -2px;
+    height: 36px;
+    pointer-events: none;
+    z-index: 8;
+    border-radius: 13px 13px 0 0;
+    background-repeat: no-repeat;
+    background-size: 100% 36px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none' viewBox='0 0 320 36'%3E%3Cdefs%3E%3ClinearGradient id='sc' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.98'/%3E%3Cstop offset='40%25' stop-color='%23e0f2fe' stop-opacity='0.9'/%3E%3Cstop offset='78%25' stop-color='%237dd3fc' stop-opacity='0.65'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8' stop-opacity='0.15'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L320,0 L320,34 C315,34 313,20 307,14 C300,10 292,16 286,22 C281,14 275,9 262,9 C244,9 235,14 224,10 C210,7 195,12 180,9 C165,6 148,13 132,9 C116,6 98,12 82,9 C64,7 50,14 34,22 C28,16 20,10 13,14 C7,20 5,34 0,34 Z' fill='url(%23sc)' stroke='%230b1930' stroke-opacity='0.38' stroke-width='1.2'/%3E%3C/svg%3E");
+    filter: drop-shadow(0 3px 6px rgba(56, 189, 248, 0.55));
+}
+body.pc-v2-active .pc-v2-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 7;
+    border-radius: 12px;
+    background:
+        radial-gradient(circle at 0% 100%, rgba(186, 230, 253, 0.24) 0%, transparent 26%),
+        radial-gradient(circle at 100% 100%, rgba(186, 230, 253, 0.24) 0%, transparent 26%);
+}
+body.pc-v2-active .pc-v2-card:hover,
+body.pc-v2-active .grid-card:hover {
+    border-color: #e0f2fe !important;
+    box-shadow:
+        inset 0 0 24px rgba(186, 230, 253, 0.36),
+        0 0 24px rgba(125, 211, 252, 0.48),
+        0 10px 28px rgba(2, 6, 23, 0.62) !important;
+}
+
+/* 4. 外框、頂欄、側欄與選中膠囊冰霜結晶化 */
+body.pc-v2-active .pc-v2-shell {
+    background: linear-gradient(180deg, rgba(16, 30, 56, 0.88) 0%, rgba(10, 20, 40, 0.94) 100%) !important;
+    border: 1.5px solid rgba(186, 230, 253, 0.42) !important;
+    box-shadow:
+        inset 0 2px 10px rgba(224, 242, 254, 0.16),
+        0 0 22px rgba(56, 189, 248, 0.14),
+        0 12px 34px rgba(2, 6, 23, 0.55) !important;
+}
+body.pc-v2-active .app-header {
+    border-bottom: 1.5px solid rgba(224, 242, 254, 0.5) !important;
+    box-shadow: 0 3px 18px rgba(125, 211, 252, 0.28);
+}
+body.pc-v2-active .bottom-nav {
+    border-right: 1.5px solid rgba(186, 230, 253, 0.42) !important;
+    border-top: 1.5px solid rgba(186, 230, 253, 0.42) !important;
+    box-shadow: inset 0 2px 10px rgba(224, 242, 254, 0.2), 2px 0 18px rgba(125, 211, 252, 0.16) !important;
+}
+body.pc-v2-active .pc-v2-tabs,
+body.pc-v2-active .pc-v2-chip-wrap {
+    border: 1px solid rgba(186, 230, 253, 0.34) !important;
+    box-shadow: inset 0 1px 4px rgba(255, 255, 255, 0.16);
+}
+body.pc-v2-active .pc-v2-chip.is-active {
+    position: relative;
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.48), rgba(37, 99, 235, 0.5)) !important;
+    border: 1.5px solid #e0f2fe !important;
+    box-shadow: 0 0 12px rgba(125, 211, 252, 0.5), inset 0 1px 3px rgba(255, 255, 255, 0.45) !important;
+}
+body.pc-v2-active .pc-v2-chip.is-active::after {
+    content: ' ❄';
+    color: #e0f2fe;
+    text-shadow: 0 0 6px #7dd3fc;
+}
+
+/* ===== 今日提醒彈窗加強：左上角立體聖誕帽 + 頂部結冰積雪 + 冰藍雙層發光框 ===== */
+body.pc-v2-active #today-notice-modal .modal-box {
+    overflow: visible !important;
+    position: relative !important;
+    border: 2px solid rgba(186, 230, 253, 0.78) !important;
+    box-shadow:
+        inset 0 0 20px rgba(186, 230, 253, 0.25),
+        0 0 26px rgba(125, 211, 252, 0.32),
+        0 22px 50px rgba(2, 6, 23, 0.78) !important;
+}
+/* 左上角戴上高質感紅絲絨毛絨聖誕帽 (精細立體漸層 SVG) */
+body.pc-v2-active #today-notice-modal .modal-box::before {
+    content: '';
+    position: absolute;
+    top: -36px;
+    left: -24px;
+    width: 82px;
+    height: 76px;
+    pointer-events: none;
+    z-index: 25;
+    transform: rotate(-18deg);
+    background-repeat: no-repeat;
+    background-size: contain;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 110'%3E%3Cdefs%3E%3CradialGradient id='vRed' cx='35%25' cy='30%25' r='72%25'%3E%3Cstop offset='0%25' stop-color='%23ff5a5f'/%3E%3Cstop offset='42%25' stop-color='%23dc2626'/%3E%3Cstop offset='82%25' stop-color='%23991b1b'/%3E%3Cstop offset='100%25' stop-color='%236b0f1a'/%3E%3C/radialGradient%3E%3ClinearGradient id='vFold' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.38'/%3E%3Cstop offset='100%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='furCuff' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='62%25' stop-color='%23f1f5f9'/%3E%3Cstop offset='100%25' stop-color='%23cbd5e1'/%3E%3C/linearGradient%3E%3CradialGradient id='pom' cx='35%25' cy='30%25' r='70%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='65%25' stop-color='%23e2e8f0'/%3E%3Cstop offset='100%25' stop-color='%2394a3b8'/%3E%3C/radialGradient%3E%3C/defs%3E%3C!-- 帽身主體 --%3E%3Cpath d='M22,74 C21,42 40,14 70,15 C86,16 98,26 101,42 C92,38 82,40 77,48 C76,58 80,68 83,74 Z' fill='url(%23vRed)' stroke='%235c0a12' stroke-width='2' stroke-linejoin='round'/%3E%3C!-- 絲絨布料高光摺皺 --%3E%3Cpath d='M33,66 C34,42 48,23 70,22 C79,22 87,26 92,33 C82,30 68,31 58,42 C50,51 47,62 46,69 Z' fill='url(%23vFold)'/%3E%3Cpath d='M62,38 C69,34 78,33 85,37' fill='none' stroke='%23450a0a' stroke-width='2.5' stroke-linecap='round' stroke-opacity='0.45'/%3E%3C!-- 金色星點裝飾 --%3E%3Ccircle cx='50' cy='36' r='1.7' fill='%23fef08a' opacity='0.9'/%3E%3Ccircle cx='66' cy='26' r='1.3' fill='%23fef08a' opacity='0.85'/%3E%3Ccircle cx='57' cy='50' r='1.4' fill='%23fde047' opacity='0.8'/%3E%3C!-- 蓬鬆毛球 --%3E%3Cpath d='M100,32 C104,30 110,32 111,37 C115,40 114,47 109,50 C108,55 101,57 96,54 C91,55 87,50 88,45 C85,41 88,35 93,34 C95,31 98,31 100,32 Z' fill='url(%23pom)' stroke='%2394a3b8' stroke-width='1.4'/%3E%3C!-- 蓬鬆雲朵狀毛絨帽沿 --%3E%3Cpath d='M12,78 C9,71 15,64 23,66 C28,60 38,60 44,65 C51,60 61,60 67,65 C75,61 85,64 88,71 C94,74 94,84 86,88 C81,93 71,94 64,90 C57,94 46,94 39,90 C31,94 21,92 17,86 C11,85 10,81 12,78 Z' fill='url(%23furCuff)' stroke='%2394a3b8' stroke-width='1.6' stroke-linejoin='round'/%3E%3C!-- 帽沿上緣柔白光澤 --%3E%3Cpath d='M22,71 C32,67 44,68 54,68 C65,68 75,69 83,73' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' opacity='0.85'/%3E%3C/svg%3E");
+    filter: drop-shadow(0 6px 10px rgba(2, 6, 23, 0.6));
+}
+/* 頂部 Header 加上圓角與晶瑩結冰積雪飾邊 */
+body.pc-v2-active #today-notice-modal .modal-box > div:first-child {
+    border-radius: 16px 16px 0 0 !important;
+    padding-top: 20px !important;
+    background: linear-gradient(135deg, #10254b 0%, #1b3869 52%, #881337 100%) !important;
+    border-bottom: 2px solid rgba(186, 230, 253, 0.55) !important;
+    overflow: hidden;
+}
+body.pc-v2-active #today-notice-modal .modal-box > div:first-child::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 24px;
+    pointer-events: none;
+    background-repeat: repeat-x;
+    background-size: 220px 24px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='24' viewBox='0 0 220 24'%3E%3Cdefs%3E%3ClinearGradient id='ti' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.95'/%3E%3Cstop offset='50%25' stop-color='%23e0f2fe' stop-opacity='0.78'/%3E%3Cstop offset='100%25' stop-color='%237dd3fc' stop-opacity='0.12'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L220,0 L220,5 C212,6 208,19 204,23 C200,17 196,6 186,5 C176,5 170,13 165,16 C160,11 154,5 142,5 C132,6 126,18 121,22 C116,15 112,6 100,5 C88,5 82,14 77,17 C72,11 66,5 54,5 C44,6 38,18 33,22 C28,15 24,6 12,5 C5,5 2,11 0,13 Z' fill='url(%23ti)'/%3E%3C/svg%3E");
+    opacity: 0.92;
+}
+body.pc-v2-active #today-notice-modal .modal-box > div:last-child {
+    border-radius: 0 0 16px 16px !important;
+}
+/* 彈窗內捲軸美化 */
+body.pc-v2-active #today-notice-modal .modal-body::-webkit-scrollbar {
+    width: 6px;
+}
+body.pc-v2-active #today-notice-modal .modal-body::-webkit-scrollbar-thumb {
+    background: rgba(125, 211, 252, 0.35);
+    border-radius: 999px;
+}
