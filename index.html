@@ -39,7 +39,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 
     <!-- OpenCC-js 與 MarkerClusterer 已改為背景延後／按需載入，不阻塞首屏渲染 -->
-    <link rel="stylesheet" href="css/style.css?v=202612232354">
+    <link rel="stylesheet" href="css/style.css?v=202612252147">
 </head>
 <body>
 
@@ -47,6 +47,9 @@
         <h2>🌱 Pickmin Tracker <span id="header-version-tag" style="font-size: 10px; color: #9ca3af; font-weight: normal; margin-left: 4px;"></span></h2>
         <div class="header-right" id="sync-status-indicator">⚪ 未連線</div>
     </header>
+    <!-- 全站聖誕氛圍裝飾（僅在啟用新版深藍聖誕主題時顯示，不阻擋點擊） -->
+    <div id="xmas-lights-bar" class="xmas-lights-bar" aria-hidden="true"></div>
+    <div id="xmas-snow-layer" class="xmas-snow-layer" aria-hidden="true"></div>
 
     <main class="app-content">
 
@@ -106,6 +109,14 @@
         </section>
 
         <section id="view-postcard" class="view-section">
+            <!-- 新／舊版明信片分頁切換列（預設舊版） -->
+            <div id="pc-ui-ver-bar" class="pc-ui-ver-bar">
+                <span id="pc-ui-ver-label" class="pc-ui-ver-label">📋 目前使用：舊版明信片</span>
+                <button type="button" id="pc-ui-ver-toggle-btn" class="pc-ui-ver-btn" onclick="togglePostcardUiVersion()">🎄 切換新版聖誕圖鑑 ✨</button>
+            </div>
+
+            <!-- 舊版明信片分頁（完整保留） -->
+            <div id="pc-v1-wrapper">
             <!-- 頂部 4 格互動統計儀表板 -->
             <div id="postcard-stats" class="pc-stats-grid" style="display:none;"></div>
 
@@ -183,6 +194,94 @@
             </div>
             <div id="postcard-container" class="grid"></div>
             <div id="postcard-empty" class="empty-message" style="display: none;">目前沒有符合條件的明信片項目</div>
+            </div><!-- /#pc-v1-wrapper -->
+
+            <!-- 新版明信片分頁（v2 深藍圖鑑風，參考 pickmin-postcards） -->
+            <div id="pc-v2-wrapper" class="pc-v2-shell" style="display:none;">
+                <!-- 頂部：類型切換膠囊 + 檢視模式切換 (清單 / 網格) -->
+                <div class="pc-v2-topbar">
+                    <div id="pc-v2-type-pills" class="pc-v2-type-pills"></div>
+                    <div class="pc-v2-view-toggle" role="group" aria-label="檢視模式切換">
+                        <button type="button" id="pc-v2-btn-list" class="pc-v2-view-btn" onclick="setPcV2Layout('list')" title="小圖示模式（橫式多欄）">☰</button>
+                        <button type="button" id="pc-v2-btn-grid" class="pc-v2-view-btn is-active" onclick="setPcV2Layout('grid')" title="大圖示模式（大圖網格）">⊞</button>
+                    </div>
+                </div>
+
+                <!-- 三段主視角分頁：國家 / 主題 / 最愛 -->
+                <div class="pc-v2-tabs" role="tablist">
+                    <button type="button" class="pc-v2-tab is-active" data-v2-tab="country" onclick="setPcV2Tab('country')">國家</button>
+                    <button type="button" class="pc-v2-tab" data-v2-tab="theme" onclick="setPcV2Tab('theme')">主題</button>
+                    <button type="button" class="pc-v2-tab" data-v2-tab="favorite" onclick="setPcV2Tab('favorite')">最愛</button>
+                </div>
+
+                <!-- 橫向膠囊篩選列 + 搜尋欄 -->
+                <div class="pc-v2-chip-wrap">
+                    <div id="pc-v2-chip-bar" class="pc-v2-chip-bar"></div>
+                    <div class="pc-v2-search-box">
+                        <span class="pc-v2-search-icon">🔍</span>
+                        <input type="text" id="pc-v2-search" class="pc-v2-search-input" placeholder="搜尋名稱、座標、標籤..." oninput="onPcV2SearchInput(this.value)">
+                        <button type="button" id="pc-v2-search-clear" class="pc-v2-search-clear" style="display:none;" onclick="clearPcV2Search()" title="清除搜尋">✕</button>
+                    </div>
+                </div>
+
+                <!-- 城市子膠囊列（選中國家後展開） -->
+                <div id="pc-v2-city-bar" class="pc-v2-city-bar" style="display:none;"></div>
+
+                <!-- 次工具列：結果數 + 批次複製座標 + 時間篩選 + 排序 -->
+                <div class="pc-v2-subbar">
+                    <div id="pc-v2-summary" class="pc-v2-summary">共 0 筆</div>
+                    <div class="pc-v2-controls">
+                        <button type="button" id="pc-v2-uncol-btn" class="pc-v2-ctrl-btn" onclick="togglePcV2Uncollected()" title="快速切換只看尚未收藏的明信片">✰ 未收藏</button>
+                        <select id="pc-v2-col-filter" class="pc-v2-select" onchange="onPcV2ColFilterChange(this.value)" title="收藏狀態篩選">
+                            <option value="all">📚 全部收藏</option>
+                            <option value="uncollected">✰ 尚未收藏</option>
+                            <option value="collected">⭐ 已收藏</option>
+                            <option value="fav">❤️ 我的最愛</option>
+                        </select>
+                        <button type="button" id="pc-v2-copy-btn" class="pc-v2-ctrl-btn" onclick="copyPcV2FilteredCoords(this)" title="複製目前篩選出的所有座標">📋 座標</button>
+                        <select id="pc-v2-time" class="pc-v2-select" onchange="onPcV2TimeChange(this.value)" title="時間篩選">
+                            <option value="all">🕒 時間不限</option>
+                            <option value="today">🆕 今日新增</option>
+                            <option value="1">最近 1 天</option>
+                            <option value="3">最近 3 天</option>
+                            <option value="7">最近 7 天</option>
+                            <option value="14">最近 14 天</option>
+                            <option value="30">最近 1 個月</option>
+                            <option value="custom_days">⏱️ 自訂天數</option>
+                            <option value="custom_range">📅 自訂日期</option>
+                        </select>
+                        <select id="pc-v2-sort" class="pc-v2-select" onchange="onPcV2SortChange(this.value)" title="排序方式">
+                            <option value="newest">排序：最新</option>
+                            <option value="oldest">排序：最舊</option>
+                            <option value="region">排序：依地區</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 新版自訂天數／自訂日期列 -->
+                <div id="pc-v2-custom-days-row" class="pc-v2-custom-row" style="display:none;">
+                    <span>⏱️ 最近</span>
+                    <input type="number" id="pc-v2-custom-days" class="pc-v2-custom-input" min="1" max="3650" inputmode="numeric" placeholder="天數" oninput="renderPostcardV2(true)">
+                    <span>天內</span>
+                    <button type="button" class="pc-v2-ctrl-btn" onclick="clearPcV2CustomTime()">清除</button>
+                </div>
+                <div id="pc-v2-custom-date-row" class="pc-v2-custom-row" style="display:none;">
+                    <input type="date" id="pc-v2-date-start" class="pc-v2-custom-input" onchange="renderPostcardV2(true)">
+                    <span>～</span>
+                    <input type="date" id="pc-v2-date-end" class="pc-v2-custom-input" onchange="renderPostcardV2(true)">
+                    <button type="button" class="pc-v2-ctrl-btn" onclick="clearPcV2CustomTime()">清除</button>
+                </div>
+
+                <!-- 倒數中明信片置頂區（有倒數才出現） -->
+                <div id="pc-v2-countdown" class="pc-v2-countdown" style="display:none;"></div>
+
+                <!-- 明信片卡片容器 -->
+                <div id="pc-v2-grid" class="pc-v2-grid"></div>
+                <div id="pc-v2-empty" class="pc-v2-empty" style="display:none;">目前沒有符合條件的明信片</div>
+                <div id="pc-v2-load-more-wrap" class="pc-v2-load-more-wrap" style="display:none;">
+                    <button type="button" id="pc-v2-load-more-btn" class="pc-v2-load-more-btn" onclick="loadMorePcV2()">載入更多明信片</button>
+                </div>
+            </div><!-- /#pc-v2-wrapper -->
         </section>
 
         <section id="view-goldbasin" class="view-section">
@@ -2381,8 +2480,8 @@
     </div>
 
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script>const APP_VERSION = "2026.12.23.2354";</script>
-    <script defer src="js/main.js?v=202612230229"></script>
+    <script>const APP_VERSION = "2026.12.25.2147";</script>
+    <script defer src="js/main.js?v=202612252147"></script>
     <script defer src="js/autofill.js?v=202612101830"></script>
 </body>
 </html>

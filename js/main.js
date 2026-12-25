@@ -1249,6 +1249,7 @@ auth.onAuthStateChanged(function(user) {
         document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
         document.getElementById('view-' + tab).classList.add('active');
         document.body.classList.toggle('map-tab-active', tab === 'map');
+        document.body.classList.toggle('pc-v2-active', typeof getPostcardUiVersion === 'function' && getPostcardUiVersion() === 'v2');
 
         if(tab === 'settings' || tab === 'cloud' || tab === 'ocr' || tab === 'map' || tab === 'coco' || tab === 'family') {
             document.getElementById('main-fab').style.display = 'none';
@@ -1956,6 +1957,14 @@ auth.onAuthStateChanged(function(user) {
     };
 
     window._pcUploadingNow = false;
+    window._pcAutoSubmitPollTimer = null;
+    window._mushAutoSubmitPollTimer = null;
+
+    function cancelAutoSubmitPolls() {
+        if (window._pcAutoSubmitPollTimer) { clearInterval(window._pcAutoSubmitPollTimer); window._pcAutoSubmitPollTimer = null; }
+        if (window._mushAutoSubmitPollTimer) { clearInterval(window._mushAutoSubmitPollTimer); window._mushAutoSubmitPollTimer = null; }
+    }
+
     function tryAutoSubmitPostcard(targetDiv) {
         const autoEl = document.getElementById('post-ocr-auto-submit');
         if (!autoEl || !autoEl.checked) return false;
@@ -1971,26 +1980,140 @@ auth.onAuthStateChanged(function(user) {
         const imgNow = document.getElementById('post-image')?.value.trim() || '';
         if (!validCoordsNow || (!nameNow && !imgNow)) return false;
 
-        const notice = '<div style="color:#0284c7; font-weight:800; font-size:12px; margin-bottom:2px;">⚡ 辨識完成且座標已填，即將自動送出...</div>';
-        if (targetDiv) {
-            targetDiv.innerHTML = notice + targetDiv.innerHTML;
-        } else {
-            const stEl = document.getElementById('post-upload-status');
-            if (stEl && stEl.style.display !== 'none') {
-                stEl.innerHTML = notice + stEl.innerHTML;
-            }
-        }
-        setTimeout(() => {
+        if (window._pcAutoSubmitPollTimer) { clearInterval(window._pcAutoSubmitPollTimer); window._pcAutoSubmitPollTimer = null; }
+
+        const showBanner = (html) => {
+            const box = targetDiv || document.getElementById('post-upload-status');
+            if (!box || box.style.display === 'none') return;
+            const prev = box.querySelector('.pc-auto-submit-banner');
+            if (prev) prev.remove();
+            const wrap = document.createElement('div');
+            wrap.className = 'pc-auto-submit-banner';
+            wrap.innerHTML = html;
+            box.prepend(wrap);
+        };
+
+        const checkAndSubmit = () => {
             const m = document.getElementById('add-modal');
             const dm = document.getElementById('dup-modal');
             const ae = document.getElementById('post-ocr-auto-submit');
-            const cNow = document.getElementById('post-coords')?.value.trim() || '';
-            if (m && m.style.display === 'flex' && currentMode === 'postcard' && ae && ae.checked &&
-                !window._pcUploadingNow && !_isAddingPostcard && !(dm && dm.style.display === 'flex') &&
-                extractCoordsFromAnyText(cNow)) {
-                addItem();
+            if (!m || m.style.display !== 'flex' || currentMode !== 'postcard' || !ae || !ae.checked || (dm && dm.style.display === 'flex')) {
+                return 'abort';
             }
-        }, 650);
+            if (window._pcUploadingNow || _isAddingPostcard) return 'wait';
+            const cVal = extractCoordsFromAnyText(document.getElementById('post-coords')?.value.trim() || '');
+            const countryVal = (document.getElementById('post-country')?.value || '').trim();
+            const cityVal = (document.getElementById('post-city')?.value || '').trim();
+            if (cVal && countryVal && cityVal) return 'ready';
+            return 'wait';
+        };
+
+        const initial = checkAndSubmit();
+        if (initial === 'ready') {
+            showBanner('<div style="color:#0284c7; font-weight:800; font-size:12px; margin-bottom:2px;">⚡ 國家與城市已辨識完成，即將自動送出...</div>');
+            setTimeout(() => {
+                if (checkAndSubmit() === 'ready') addItem();
+            }, 450);
+            return true;
+        }
+        if (initial === 'abort') return false;
+
+        // 若尚未辨識出國家／城市，主動補觸發反查並輪詢等待（最多 10 秒）
+        if (typeof autoDetectCountry === 'function') {
+            autoDetectCountry(validCoordsNow, 'post-country', 'post-tz-hint', 'post-city', 'post-district');
+        }
+        showBanner('<div style="color:#d97706; font-weight:800; font-size:12px; margin-bottom:2px;">⏳ 等待座標辨識國家與城市名稱後自動送出...</div>');
+        const startTs = Date.now();
+        window._pcAutoSubmitPollTimer = setInterval(() => {
+            const st = checkAndSubmit();
+            if (st === 'abort') {
+                clearInterval(window._pcAutoSubmitPollTimer);
+                window._pcAutoSubmitPollTimer = null;
+                return;
+            }
+            if (st === 'ready') {
+                clearInterval(window._pcAutoSubmitPollTimer);
+                window._pcAutoSubmitPollTimer = null;
+                showBanner('<div style="color:#0284c7; font-weight:800; font-size:12px; margin-bottom:2px;">⚡ 國家與城市已辨識完成，即將自動送出...</div>');
+                setTimeout(() => {
+                    if (checkAndSubmit() === 'ready') addItem();
+                }, 400);
+                return;
+            }
+            if (Date.now() - startTs >= 10000) {
+                clearInterval(window._pcAutoSubmitPollTimer);
+                window._pcAutoSubmitPollTimer = null;
+                showBanner('<div style="color:#b45309; font-weight:800; font-size:11.5px; margin-bottom:2px;">⚠️ 尚未辨識出國家／城市，請確認或補填後手動新增</div>');
+            }
+        }, 300);
+        return true;
+    }
+
+    function tryAutoSubmitMushroom(resDiv) {
+        const autoSubmitEl = document.getElementById('mush-ocr-auto-submit');
+        const coordsNow = document.getElementById('coords')?.value.trim() || '';
+        const validCoordsNow = extractCoordsFromAnyText(coordsNow);
+        const nameNow = document.getElementById('name')?.value.trim() || '';
+        if (!autoSubmitEl || !autoSubmitEl.checked || !validCoordsNow || !nameNow || window._mushPendingDupChoice || window._mushInvalidShortUrl) {
+            return false;
+        }
+        if (window._mushAutoSubmitPollTimer) { clearInterval(window._mushAutoSubmitPollTimer); window._mushAutoSubmitPollTimer = null; }
+
+        const showBanner = (html) => {
+            if (!resDiv) return;
+            const prev = resDiv.querySelector('.mush-auto-submit-banner');
+            if (prev) prev.remove();
+            const wrap = document.createElement('div');
+            wrap.className = 'mush-auto-submit-banner';
+            wrap.innerHTML = html;
+            resDiv.prepend(wrap);
+        };
+
+        const checkReady = () => {
+            const m = document.getElementById('add-modal');
+            const ae = document.getElementById('mush-ocr-auto-submit');
+            if (!m || m.style.display !== 'flex' || currentMode !== 'mushroom' || !ae || !ae.checked || window._mushPendingDupChoice || window._mushInvalidShortUrl) {
+                return 'abort';
+            }
+            const cVal = extractCoordsFromAnyText(document.getElementById('coords')?.value.trim() || '');
+            const countryVal = (document.getElementById('country')?.value || '').trim();
+            const cityVal = (document.getElementById('city')?.value || '').trim();
+            const nVal = (document.getElementById('name')?.value || '').trim();
+            if (cVal && nVal && countryVal && cityVal) return 'ready';
+            return 'wait';
+        };
+
+        if (checkReady() === 'ready') {
+            showBanner('<div style="color:#0284c7; font-weight:800; font-size:12px; margin-bottom:2px;">⚡ 資料與國家／城市齊全，即將自動送出...</div>');
+            setTimeout(() => { if (checkReady() === 'ready') addItem(); }, 450);
+            return true;
+        }
+
+        if (typeof autoDetectCountry === 'function') {
+            autoDetectCountry(validCoordsNow, 'country', 'tz-hint', 'city');
+        }
+        showBanner('<div style="color:#d97706; font-weight:800; font-size:12px; margin-bottom:2px;">⏳ 等待座標辨識國家與城市名稱後自動送出...</div>');
+        const startTs = Date.now();
+        window._mushAutoSubmitPollTimer = setInterval(() => {
+            const st = checkReady();
+            if (st === 'abort') {
+                clearInterval(window._mushAutoSubmitPollTimer);
+                window._mushAutoSubmitPollTimer = null;
+                return;
+            }
+            if (st === 'ready') {
+                clearInterval(window._mushAutoSubmitPollTimer);
+                window._mushAutoSubmitPollTimer = null;
+                showBanner('<div style="color:#0284c7; font-weight:800; font-size:12px; margin-bottom:2px;">⚡ 國家與城市已辨識完成，即將自動送出...</div>');
+                setTimeout(() => { if (checkReady() === 'ready') addItem(); }, 400);
+                return;
+            }
+            if (Date.now() - startTs >= 10000) {
+                clearInterval(window._mushAutoSubmitPollTimer);
+                window._mushAutoSubmitPollTimer = null;
+                showBanner('<div style="color:#b45309; font-weight:800; font-size:11.5px; margin-bottom:2px;">⚠️ 尚未辨識出國家／城市，請確認後手動新增</div>');
+            }
+        }, 300);
         return true;
     }
 
@@ -5701,27 +5824,12 @@ auth.onAuthStateChanged(function(user) {
                     if (autoFilled.length > 0) {
                         displayHtml = `<div style="color:#059669; font-weight:800; font-size:12px;">✨ 已自動填寫：${[...new Set(autoFilled)].join('、')}</div>` + displayHtml;
                     }
-
-                    // 若開啟「辨識完成且座標已填時自動送出」，自動執行新增／更新
-                    if (resultDivId === 'mush-ocr-result') {
-                        const autoSubmitEl = document.getElementById('mush-ocr-auto-submit');
-                        const coordsNow = document.getElementById('coords')?.value.trim() || '';
-                        const validCoordsNow = extractCoordsFromAnyText(coordsNow);
-                        const nameNow = document.getElementById('name')?.value.trim() || '';
-                        if (autoSubmitEl && autoSubmitEl.checked && validCoordsNow && nameNow && !window._mushPendingDupChoice && !window._mushInvalidShortUrl) {
-                            displayHtml = `<div style="color:#0284c7; font-weight:800; font-size:12px; margin-bottom:2px;">⚡ 資料齊全，即將自動送出...</div>` + displayHtml;
-                            setTimeout(() => {
-                                const modal = document.getElementById('add-modal');
-                                if (modal && modal.style.display === 'flex' && currentMode === 'mushroom' && !window._mushPendingDupChoice && !window._mushInvalidShortUrl) {
-                                    addItem();
-                                }
-                            }, 650);
-                        }
-                    }
                 }
-                
+
                 resDiv.innerHTML = displayHtml;
-                if (resultDivId === 'post-ocr-result' && !window._pcUploadingNow) {
+                if (resultDivId === 'mush-ocr-result') {
+                    tryAutoSubmitMushroom(resDiv);
+                } else if (resultDivId === 'post-ocr-result' && !window._pcUploadingNow) {
                     tryAutoSubmitPostcard(resDiv);
                 }
             } else {
@@ -13457,6 +13565,11 @@ const distKey = `${cityName}__${distName}`;
         let selPcCountry = '';
         let selPcCity = '';
         if (currentMode === 'postcard') {
+            if (typeof syncPostcardUiVersionDOM === 'function') syncPostcardUiVersionDOM();
+            if (typeof getPostcardUiVersion === 'function' && getPostcardUiVersion() === 'v2') {
+                if (typeof renderPostcardV2 === 'function') renderPostcardV2(false);
+                return;
+            }
             const pcOnly = postcardList.filter(i => i.type !== '特殊金盆');
             const pcCountryEl = document.getElementById('postcard-country-filter');
             const pcCityEl = document.getElementById('postcard-city-filter');
@@ -18484,3 +18597,744 @@ window.toggleGbCalFilter = toggleGbCalFilter;
     }
     window.addEventListener('resize', () => window.applyFabPosition());
 })();
+
+
+// ===== 明信片新版圖鑑 (v2 深藍配色，參考 pickmin-postcards，預設舊版 v1) =====
+const PC_V2_TYPE_META = [
+    { key: 'all', label: '全部', icon: '✨' },
+    { key: '花', label: '花點', icon: '🌸' },
+    { key: '菇', label: '菇點', icon: '🍄' },
+    { key: '隱藏', label: '隱藏', icon: '🔒' },
+    { key: '菇窩', label: '菇窩', icon: '🏕️' },
+    { key: '節慶蘑菇', label: '節慶菇', icon: '🎉' }
+];
+
+const pcV2State = {
+    type: 'all',
+    tab: 'country', // 'country' | 'theme' | 'favorite'
+    country: '',
+    city: '',
+    theme: '',
+    favFilter: 'fav', // 'fav' | 'collected' | 'uncollected'
+    colFilter: 'all', // 'all' | 'uncollected' | 'collected' | 'fav' (跨分頁常駐收藏篩選)
+    search: '',
+    time: 'all',
+    sort: 'newest', // 'newest' | 'oldest' | 'region'
+    layout: localStorage.getItem('pikmin_pc_v2_layout') === 'list' ? 'list' : 'grid',
+    limit: 60
+};
+
+let pcV2CurrentFiltered = [];
+window._pcV2VariantIndex = window._pcV2VariantIndex || {};
+window._pcV2VariantRegistry = {};
+let _pcV2OpenMenuId = null;
+
+function getPostcardUiVersion() {
+    return localStorage.getItem('pikmin_pc_ui_version') === 'v2' ? 'v2' : 'v1';
+}
+
+function initChristmasDecorations() {
+    const lightsEl = document.getElementById('xmas-lights-bar');
+    if (lightsEl && lightsEl.childElementCount === 0) {
+        const colors = ['c-red', 'c-gold', 'c-green', 'c-blue'];
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < 24; i++) {
+            const b = document.createElement('span');
+            b.className = 'xmas-bulb ' + colors[i % colors.length];
+            frag.appendChild(b);
+        }
+        lightsEl.appendChild(frag);
+    }
+    const snowEl = document.getElementById('xmas-snow-layer');
+    if (snowEl && snowEl.childElementCount === 0) {
+        const glyphs = ['❄', '❅', '•', '❄', '•'];
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < 22; i++) {
+            const f = document.createElement('span');
+            f.className = 'xmas-flake';
+            f.textContent = glyphs[i % glyphs.length];
+            const leftPct = (i * 4.7 + (i % 3) * 1.9) % 100;
+            const sizePx = f.textContent === '•' ? (8 + (i % 5) * 2) : (10 + (i % 4) * 3);
+            const durSec = 10 + (i % 7) * 2.2;
+            const delaySec = -((i * 1.7) % durSec);
+            const driftPx = (i % 2 === 0 ? 1 : -1) * (14 + (i % 5) * 8);
+            const opacity = (0.32 + (i % 5) * 0.1).toFixed(2);
+            f.style.left = leftPct.toFixed(1) + '%';
+            f.style.fontSize = sizePx + 'px';
+            f.style.opacity = opacity;
+            f.style.animationDuration = durSec.toFixed(1) + 's';
+            f.style.animationDelay = delaySec.toFixed(1) + 's';
+            f.style.setProperty('--drift', driftPx + 'px');
+            frag.appendChild(f);
+        }
+        snowEl.appendChild(frag);
+    }
+}
+
+const XMAS_NAV_ICON_MAP = {
+    'nav-map': '🛷',
+    'nav-landmark': '🎄',
+    'nav-postcard': '🎅',
+    'nav-mushroom': '⛄',
+    'nav-goldbasin': '🎁',
+    'nav-copy-scratchpad': '🧦',
+    'nav-settings': '🔔'
+};
+
+function syncChristmasNavIcons(isXmas) {
+    Object.keys(XMAS_NAV_ICON_MAP).forEach(navId => {
+        const btn = document.getElementById(navId);
+        if (!btn) return;
+        const iconEl = btn.querySelector('.nav-icon');
+        if (!iconEl) return;
+        if (!iconEl.dataset.origIcon) {
+            iconEl.dataset.origIcon = iconEl.textContent.trim();
+        }
+        iconEl.textContent = isXmas ? XMAS_NAV_ICON_MAP[navId] : iconEl.dataset.origIcon;
+    });
+}
+
+function syncPostcardUiVersionDOM() {
+    const ver = getPostcardUiVersion();
+    const isV2 = ver === 'v2';
+    const v1El = document.getElementById('pc-v1-wrapper');
+    const v2El = document.getElementById('pc-v2-wrapper');
+    const barEl = document.getElementById('pc-ui-ver-bar');
+    const lblEl = document.getElementById('pc-ui-ver-label');
+    const btnEl = document.getElementById('pc-ui-ver-toggle-btn');
+    if (v1El) v1El.style.display = isV2 ? 'none' : '';
+    if (v2El) v2El.style.display = isV2 ? 'flex' : 'none';
+    if (barEl) barEl.classList.toggle('is-v2', isV2);
+    if (lblEl) lblEl.textContent = isV2 ? '🎄✨ Merry Christmas · 深藍聖誕圖鑑 (v2) ✨❄️' : '📋 目前使用：舊版明信片 (v1)';
+    if (btnEl) btnEl.textContent = isV2 ? '📋 切回舊版' : '🎄 切換新版聖誕圖鑑 ✨';
+    document.body.classList.toggle('pc-v2-active', isV2);
+    syncChristmasNavIcons(isV2);
+    if (isV2) initChristmasDecorations();
+}
+
+// 頁面載入後立即套用記憶中的新／舊版與全站聖誕氛圍
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => syncPostcardUiVersionDOM());
+} else {
+    syncPostcardUiVersionDOM();
+}
+
+window.togglePostcardUiVersion = function() {
+    const next = getPostcardUiVersion() === 'v2' ? 'v1' : 'v2';
+    localStorage.setItem('pikmin_pc_ui_version', next);
+    syncPostcardUiVersionDOM();
+    if (typeof updateView === 'function') updateView();
+};
+
+window.setPcV2Type = function(typeKey) {
+    pcV2State.type = typeKey || 'all';
+    pcV2State.limit = 60;
+    renderPostcardV2(false);
+};
+
+window.setPcV2Tab = function(tabKey) {
+    pcV2State.tab = tabKey || 'country';
+    pcV2State.limit = 60;
+    renderPostcardV2(false);
+};
+
+window.setPcV2Country = function(countryVal) {
+    pcV2State.country = countryVal || '';
+    pcV2State.city = '';
+    pcV2State.limit = 60;
+    renderPostcardV2(false);
+};
+
+window.setPcV2City = function(cityVal) {
+    pcV2State.city = (pcV2State.city === cityVal) ? '' : (cityVal || '');
+    pcV2State.limit = 60;
+    renderPostcardV2(false);
+};
+
+window.setPcV2Theme = function(themeVal) {
+    pcV2State.tab = 'theme';
+    pcV2State.theme = (pcV2State.theme === themeVal) ? '' : (themeVal || '');
+    pcV2State.limit = 60;
+    renderPostcardV2(false);
+};
+
+window.setPcV2FavFilter = function(mode) {
+    pcV2State.favFilter = mode || 'fav';
+    pcV2State.limit = 60;
+    renderPostcardV2(false);
+};
+
+window.onPcV2ColFilterChange = function(val) {
+    pcV2State.colFilter = val || 'all';
+    pcV2State.limit = 60;
+    renderPostcardV2(false);
+};
+
+window.togglePcV2Uncollected = function() {
+    pcV2State.colFilter = (pcV2State.colFilter === 'uncollected') ? 'all' : 'uncollected';
+    pcV2State.limit = 60;
+    renderPostcardV2(false);
+};
+
+window.togglePcV2TimeSetter = function(itemId, e) {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    const el = document.getElementById('pc-v2-ts-' + itemId);
+    if (!el) return;
+    el.style.display = (el.style.display === 'none' || !el.style.display) ? 'block' : 'none';
+};
+
+window.onPcV2SearchInput = function(val) {
+    pcV2State.search = String(val || '').trim();
+    pcV2State.limit = 60;
+    const clr = document.getElementById('pc-v2-search-clear');
+    if (clr) clr.style.display = pcV2State.search ? 'inline-block' : 'none';
+    renderPostcardV2(false);
+};
+
+window.clearPcV2Search = function() {
+    pcV2State.search = '';
+    const inp = document.getElementById('pc-v2-search');
+    if (inp) inp.value = '';
+    const clr = document.getElementById('pc-v2-search-clear');
+    if (clr) clr.style.display = 'none';
+    pcV2State.limit = 60;
+    renderPostcardV2(false);
+};
+
+window.onPcV2TimeChange = function(val) {
+    pcV2State.time = val || 'all';
+    const dRow = document.getElementById('pc-v2-custom-days-row');
+    const rRow = document.getElementById('pc-v2-custom-date-row');
+    if (dRow) dRow.style.display = pcV2State.time === 'custom_days' ? 'flex' : 'none';
+    if (rRow) rRow.style.display = pcV2State.time === 'custom_range' ? 'flex' : 'none';
+    pcV2State.limit = 60;
+    renderPostcardV2(false);
+};
+
+window.clearPcV2CustomTime = function() {
+    const dEl = document.getElementById('pc-v2-custom-days');
+    const sEl = document.getElementById('pc-v2-date-start');
+    const eEl = document.getElementById('pc-v2-date-end');
+    if (dEl) dEl.value = '';
+    if (sEl) sEl.value = '';
+    if (eEl) eEl.value = '';
+    pcV2State.limit = 60;
+    renderPostcardV2(false);
+};
+
+window.onPcV2SortChange = function(val) {
+    pcV2State.sort = val || 'newest';
+    pcV2State.limit = 60;
+    renderPostcardV2(false);
+};
+
+window.setPcV2Layout = function(mode) {
+    pcV2State.layout = (mode === 'list') ? 'list' : 'grid';
+    localStorage.setItem('pikmin_pc_v2_layout', pcV2State.layout);
+    renderPostcardV2(false);
+};
+
+window.loadMorePcV2 = function() {
+    pcV2State.limit += 60;
+    renderPostcardV2(false);
+};
+
+window.copyPcV2FilteredCoords = function(btn) {
+    if (typeof copyPostcardCoordsList === 'function') {
+        copyPostcardCoordsList(pcV2CurrentFiltered, btn, '目前篩選結果沒有可複製的座標！');
+    }
+};
+
+window.togglePcV2MoreMenu = function(itemId, e) {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    const targetId = 'pc-v2-menu-' + itemId;
+    document.querySelectorAll('.pc-v2-more-menu').forEach(el => {
+        if (el.id !== targetId) el.style.display = 'none';
+    });
+    const menu = document.getElementById(targetId);
+    if (!menu) return;
+    const willOpen = menu.style.display !== 'flex';
+    menu.style.display = willOpen ? 'flex' : 'none';
+    _pcV2OpenMenuId = willOpen ? targetId : null;
+};
+
+document.addEventListener('click', (e) => {
+    if (!_pcV2OpenMenuId) return;
+    if (e.target && e.target.closest && (e.target.closest('.pc-v2-more-menu') || e.target.closest('.pc-v2-more-trigger'))) return;
+    const menu = document.getElementById(_pcV2OpenMenuId);
+    if (menu) menu.style.display = 'none';
+    _pcV2OpenMenuId = null;
+});
+
+window.switchPcV2Variant = function(groupKey, nextIdx, e) {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    const reg = window._pcV2VariantRegistry && window._pcV2VariantRegistry[groupKey];
+    if (!reg || !reg.variants || reg.variants.length <= 1) return;
+    const len = reg.variants.length;
+    const safeIdx = ((nextIdx % len) + len) % len;
+    window._pcV2VariantIndex[groupKey] = safeIdx;
+    const oldCard = document.querySelector(`[data-pc-v2-group="${CSS.escape ? CSS.escape(groupKey) : groupKey}"]`);
+    if (oldCard && typeof reg.buildCard === 'function') {
+        const newCard = reg.buildCard(safeIdx);
+        if (newCard) oldCard.replaceWith(newCard);
+    }
+};
+
+function formatPcV2TimeBadge(ms) {
+    if (!ms || !Number.isFinite(ms)) return '';
+    const d = new Date(ms);
+    const now = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const sameYear = d.getFullYear() === now.getFullYear();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const dayDiff = Math.round((startToday - startTarget) / 86400000);
+    if (dayDiff === 0) return `🕒 今日 ${hh}:${mm}`;
+    if (dayDiff === 1) return `🕒 昨日 ${hh}:${mm}`;
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+    return sameYear ? `🕒 ${mo}/${da}` : `🕒 ${d.getFullYear()}/${mo}/${da}`;
+}
+
+function groupPcV2Variants(items) {
+    if (!Array.isArray(items) || items.length <= 1 || !items.some(i => i && i.discontinued)) {
+        return (items || []).map(it => ({ variants: [it] }));
+    }
+    const meta = items.map(it => {
+        const loc = normalizeCountryAndCity(it.country, it.city);
+        return {
+            item: it,
+            typeKey: String(it.type || '菇').trim(),
+            coord: parseLatLonObj(it.coords),
+            nameNorm: normalizeNameForDup(it.name),
+            country: String(loc.country || '').trim().toLowerCase(),
+            city: String(loc.city || '').trim().toLowerCase(),
+            isDisc: it.discontinued === true
+        };
+    });
+    const canMerge = (a, b) => {
+        if (a.typeKey !== b.typeKey) return false;
+        if (!a.isDisc && !b.isDisc) return false;
+        if (a.coord && b.coord) {
+            if (a.coord.norm && a.coord.norm === b.coord.norm) return true;
+            return getDistanceFromLatLonInKm(a.coord.lat, a.coord.lon, b.coord.lat, b.coord.lon) <= 0.05;
+        }
+        if (a.nameNorm && b.nameNorm && a.nameNorm === b.nameNorm) {
+            if (a.country && b.country && a.country === b.country) {
+                if (!a.city || !b.city || a.city === b.city) return true;
+            }
+        }
+        return false;
+    };
+    const groups = [];
+    for (let i = 0; i < meta.length; i++) {
+        const cur = meta[i];
+        const target = groups.find(m => m.some(x => canMerge(x, cur)));
+        if (target) target.push(cur);
+        else groups.push([cur]);
+    }
+    return groups.map(members => {
+        if (members.length === 1) return { variants: [members[0].item] };
+        members.sort((a, b) => {
+            if (a.isDisc !== b.isDisc) return a.isDisc ? 1 : -1;
+            return getCreatedAt(b.item.id) - getCreatedAt(a.item.id);
+        });
+        const aCnt = members.filter(m => !m.isDisc).length;
+        const dCnt = members.filter(m => m.isDisc).length;
+        let ai = 0, di = 0;
+        const labels = members.map(m => !m.isDisc ? (aCnt > 1 ? `現行${++ai}` : '現行') : (dCnt > 1 ? `絕版${++di}` : '絕版'));
+        return { groupKey: members[0].item.id, variants: members.map(m => m.item), labels };
+    });
+}
+
+function renderPostcardV2(resetLimit = false) {
+    if (resetLimit) pcV2State.limit = 60;
+    const now = Date.now();
+    const pcOnly = (postcardList || []).filter(i => i && i.type !== '特殊金盆');
+    const favSet = new Set(Array.isArray(cloudFavorites) ? cloudFavorites : []);
+    const pcFavSet = new Set(Array.isArray(cloudPcFav) ? cloudPcFav : []);
+
+    // 1. 類型切換膠囊
+    const typeCounts = { all: pcOnly.length };
+    pcOnly.forEach(i => {
+        const t = String(i.type || '菇').trim();
+        typeCounts[t] = (typeCounts[t] || 0) + 1;
+    });
+    const typePillsEl = document.getElementById('pc-v2-type-pills');
+    if (typePillsEl) {
+        typePillsEl.innerHTML = PC_V2_TYPE_META
+            .filter(m => m.key === 'all' || (typeCounts[m.key] || 0) > 0)
+            .map(m => `<button type="button" class="pc-v2-type-pill${pcV2State.type === m.key ? ' is-active' : ''}" onclick="setPcV2Type('${m.key}')"><span>${m.icon} ${m.label}</span><span class="pc-v2-type-cnt">${typeCounts[m.key] || 0}</span></button>`)
+            .join('');
+    }
+
+    // 2. 檢視模式按鈕與三段分頁狀態、常駐收藏篩選同步
+    const btnList = document.getElementById('pc-v2-btn-list');
+    const btnGrid = document.getElementById('pc-v2-btn-grid');
+    if (btnList) btnList.classList.toggle('is-active', pcV2State.layout === 'list');
+    if (btnGrid) btnGrid.classList.toggle('is-active', pcV2State.layout === 'grid');
+    const colSel = document.getElementById('pc-v2-col-filter');
+    if (colSel) colSel.value = pcV2State.colFilter;
+    const uncolBtn = document.getElementById('pc-v2-uncol-btn');
+    if (uncolBtn) uncolBtn.classList.toggle('is-active', pcV2State.colFilter === 'uncollected');
+    document.querySelectorAll('.pc-v2-tab').forEach(el => {
+        el.classList.toggle('is-active', el.getAttribute('data-v2-tab') === pcV2State.tab);
+    });
+
+    // 3. 依類型先濾出基底池（供國家/主題/最愛膠囊計數）
+    const typePool = pcV2State.type === 'all'
+        ? pcOnly
+        : pcOnly.filter(i => String(i.type || '菇').trim() === pcV2State.type);
+
+    const chipBarEl = document.getElementById('pc-v2-chip-bar');
+    const cityBarEl = document.getElementById('pc-v2-city-bar');
+
+    if (pcV2State.tab === 'country') {
+        const countryMap = {};
+        typePool.forEach(i => {
+            const c = toTW(String(i.country || '').trim());
+            if (c) countryMap[c] = (countryMap[c] || 0) + 1;
+        });
+        const countries = Object.keys(countryMap).sort((a, b) => countryMap[b] - countryMap[a] || a.localeCompare(b, 'zh-Hant'));
+        if (pcV2State.country && !countryMap[pcV2State.country]) {
+            pcV2State.country = '';
+            pcV2State.city = '';
+        }
+        if (chipBarEl) {
+            chipBarEl.innerHTML = `<button type="button" class="pc-v2-chip${!pcV2State.country ? ' is-active' : ''}" onclick="setPcV2Country('')">全部</button>` +
+                countries.map(c => `<button type="button" class="pc-v2-chip${pcV2State.country === c ? ' is-active' : ''}" onclick="setPcV2Country('${escapeHtml(c).replace(/'/g, "\\'")}')">${escapeHtml(c)}</button>`).join('');
+        }
+        if (cityBarEl) {
+            if (pcV2State.country) {
+                const cityPool = typePool.filter(i => toTW(String(i.country || '').trim()) === pcV2State.country);
+                const cities = [...new Set(cityPool.map(i => String(i.city || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+                if (cities.length > 0) {
+                    cityBarEl.style.display = 'flex';
+                    cityBarEl.innerHTML = `<button type="button" class="pc-v2-city-chip${!pcV2State.city ? ' is-active' : ''}" onclick="setPcV2City('')">🏙️ 全部城市</button>` +
+                        cities.map(ct => `<button type="button" class="pc-v2-city-chip${pcV2State.city === ct ? ' is-active' : ''}" onclick="setPcV2City('${escapeHtml(ct).replace(/'/g, "\\'")}')">${escapeHtml(ct)}</button>`).join('');
+                } else {
+                    cityBarEl.style.display = 'none';
+                }
+            } else {
+                cityBarEl.style.display = 'none';
+            }
+        }
+    } else if (pcV2State.tab === 'theme') {
+        if (cityBarEl) cityBarEl.style.display = 'none';
+        const tagCount = {};
+        typePool.forEach(i => {
+            String(i.tag || '').split(/[\s,，、]+/).map(s => s.trim()).filter(Boolean).forEach(tk => {
+                tagCount[tk] = (tagCount[tk] || 0) + 1;
+            });
+        });
+        const topTags = Object.keys(tagCount).sort((a, b) => tagCount[b] - tagCount[a] || a.localeCompare(b, 'zh-Hant')).slice(0, 28);
+        const specialTags = ['絕版', '未授權', '缺資料'];
+        if (chipBarEl) {
+            chipBarEl.innerHTML = `<button type="button" class="pc-v2-chip${!pcV2State.theme ? ' is-active' : ''}" onclick="setPcV2Theme('')">全部主題</button>` +
+                specialTags.map(st => `<button type="button" class="pc-v2-chip${pcV2State.theme === st ? ' is-active' : ''}" onclick="setPcV2Theme('${st}')">${st === '絕版' ? '📦 ' : (st === '未授權' ? '🔑 ' : '⚠️ ')}${st}</button>`).join('') +
+                topTags.map(t => `<button type="button" class="pc-v2-chip${pcV2State.theme === t ? ' is-active' : ''}" onclick="setPcV2Theme('${escapeHtml(t).replace(/'/g, "\\'")}')">${escapeHtml(t)} (${tagCount[t]})</button>`).join('');
+        }
+    } else {
+        if (cityBarEl) cityBarEl.style.display = 'none';
+        const cntFav = typePool.filter(i => pcFavSet.has(i.id)).length;
+        const cntCol = typePool.filter(i => favSet.has(i.id)).length;
+        const cntUncol = Math.max(0, typePool.length - cntCol);
+        if (chipBarEl) {
+            chipBarEl.innerHTML = `
+                <button type="button" class="pc-v2-chip${pcV2State.favFilter === 'fav' ? ' is-active' : ''}" onclick="setPcV2FavFilter('fav')">❤️ 我的最愛 (${cntFav})</button>
+                <button type="button" class="pc-v2-chip${pcV2State.favFilter === 'collected' ? ' is-active' : ''}" onclick="setPcV2FavFilter('collected')">⭐ 已收藏 (${cntCol})</button>
+                <button type="button" class="pc-v2-chip${pcV2State.favFilter === 'uncollected' ? ' is-active' : ''}" onclick="setPcV2FavFilter('uncollected')">✰ 尚未收藏 (${cntUncol})</button>
+            `;
+        }
+    }
+
+    // 4. 時間條件預解析
+    let timeStartMs = null, timeEndMs = null, timeDaysMs = null, hasTimeFilter = false;
+    if (pcV2State.time === 'today') {
+        const d0 = new Date();
+        timeStartMs = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), 0, 0, 0, 0).getTime();
+        hasTimeFilter = true;
+    } else if (pcV2State.time === 'custom_days') {
+        const dVal = parseInt(document.getElementById('pc-v2-custom-days')?.value || '', 10);
+        if (Number.isFinite(dVal) && dVal > 0) { timeDaysMs = dVal * 86400000; hasTimeFilter = true; }
+    } else if (pcV2State.time === 'custom_range') {
+        let sVal = document.getElementById('pc-v2-date-start')?.value || '';
+        let eVal = document.getElementById('pc-v2-date-end')?.value || '';
+        if (sVal && eVal && sVal > eVal) { const tmp = sVal; sVal = eVal; eVal = tmp; }
+        timeStartMs = parseLocalDateBoundary(sVal, false);
+        timeEndMs = parseLocalDateBoundary(eVal, true);
+        if (timeStartMs !== null || timeEndMs !== null) hasTimeFilter = true;
+    } else if (pcV2State.time !== 'all') {
+        const days = parseInt(pcV2State.time, 10);
+        if (Number.isFinite(days) && days > 0) { timeDaysMs = days * 86400000; hasTimeFilter = true; }
+    }
+
+    // 5. 搜尋與篩選
+    const qStr = pcV2State.search.toLowerCase();
+    const coordMatch = qStr.match(/(-?\d+(?:\.\d+)?)(?:[\s,，]+)(-?\d+(?:\.\d+)?)/);
+    const searchCoords = coordMatch ? { lat: parseFloat(coordMatch[1]), lon: parseFloat(coordMatch[2]) } : null;
+    const kws = qStr.split(/\s+/).filter(Boolean).map(kw => kw.replace(/^(?:發表者|提供者|上傳者|作者|user|provider|author)[：:]/i, ''));
+
+    let filtered = typePool.filter(item => {
+        if (pcV2State.tab === 'country') {
+            if (pcV2State.country && toTW(String(item.country || '').trim()) !== pcV2State.country) return false;
+            if (pcV2State.city && String(item.city || '').trim() !== pcV2State.city) return false;
+        } else if (pcV2State.tab === 'theme' && pcV2State.theme) {
+            if (pcV2State.theme === '絕版') { if (!item.discontinued) return false; }
+            else if (pcV2State.theme === '未授權') { if ((item.auth || '').trim()) return false; }
+            else if (pcV2State.theme === '缺資料') {
+                if (item.name && item.country && item.coords && item.image && item.image !== '無圖片') return false;
+            } else {
+                const tokens = String(item.tag || '').split(/[\s,，、]+/).map(s => s.trim());
+                if (!tokens.includes(pcV2State.theme)) return false;
+            }
+        } else if (pcV2State.tab === 'favorite') {
+            if (pcV2State.favFilter === 'fav' && !pcFavSet.has(item.id)) return false;
+            if (pcV2State.favFilter === 'collected' && !favSet.has(item.id)) return false;
+            if (pcV2State.favFilter === 'uncollected' && favSet.has(item.id)) return false;
+        }
+
+        // 跨分頁常駐收藏篩選（保留未收藏／已收藏／我的最愛）
+        if (pcV2State.tab !== 'favorite' && pcV2State.colFilter !== 'all') {
+            if (pcV2State.colFilter === 'uncollected' && favSet.has(item.id)) return false;
+            if (pcV2State.colFilter === 'collected' && !favSet.has(item.id)) return false;
+            if (pcV2State.colFilter === 'fav' && !pcFavSet.has(item.id)) return false;
+        }
+
+        if (hasTimeFilter) {
+            const ts = getCreatedAt(item.id);
+            if (timeDaysMs !== null) { if (now - ts > timeDaysMs) return false; }
+            else {
+                if (timeStartMs !== null && ts < timeStartMs) return false;
+                if (timeEndMs !== null && ts > timeEndMs) return false;
+            }
+        }
+
+        if (searchCoords) {
+            const ic = parseLatLonObj(item.coords);
+            if (!ic || getDistanceFromLatLonInKm(searchCoords.lat, searchCoords.lon, ic.lat, ic.lon) > 1) return false;
+        } else if (kws.length > 0) {
+            const authStr = (item.auth || '').trim();
+            const text = `${item.type} ${item.country} ${item.city || ''} ${item.district || ''} ${item.name} ${item.subname || ''} ${item.tag} ${item.provider || ''} ${authStr} ${item.coords} ${item.discontinued ? '絕版' : ''}`.toLowerCase();
+            if (!kws.every(kw => text.includes(kw))) return false;
+        }
+        return true;
+    });
+
+    // 6. 排序
+    filtered.sort((a, b) => {
+        if (pcV2State.sort === 'oldest') return getCreatedAt(a.id) - getCreatedAt(b.id);
+        if (pcV2State.sort === 'region') {
+            const cA = toTW(String(a.country || '')), cB = toTW(String(b.country || ''));
+            if (cA !== cB) return cA.localeCompare(cB, 'zh-Hant');
+            const ciA = String(a.city || ''), ciB = String(b.city || '');
+            if (ciA !== ciB) return ciA.localeCompare(ciB, 'zh-Hant');
+            return String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hant');
+        }
+        return getCreatedAt(b.id) - getCreatedAt(a.id);
+    });
+
+    pcV2CurrentFiltered = filtered;
+    currentFilteredPostcards = filtered;
+
+    // 更新摘要與複製按鈕筆數
+    const sumEl = document.getElementById('pc-v2-summary');
+    if (sumEl) sumEl.textContent = `顯示 ${filtered.length} 筆（總計 ${pcOnly.length} 筆）`;
+    const copyBtn = document.getElementById('pc-v2-copy-btn');
+    if (copyBtn) copyBtn.textContent = `📋 座標 (${filtered.length})`;
+
+    // 7. 建立單張 v2 卡片元素
+    const buildV2Card = (item, variantCtx = null, isCountdown = false) => {
+        const isFav = favSet.has(item.id);
+        const isPcFav = pcFavSet.has(item.id);
+        const safeImg = (item.image && item.image !== '無圖片') ? escapeHtml(item.image) : '';
+        const safeCoords = escapeHtml(item.coords || '');
+        const coordsJs = safeCoords.replace(/'/g, "\\'");
+        const locStr = [String(item.city || '').trim(), toTW(String(item.country || '').trim())].filter(Boolean).join('，') || '未提供地區';
+        const timePill = formatPcV2TimeBadge(getCreatedAt(item.id));
+        const tagTokens = String(item.tag || '').split(/[\s,，、]+/).map(s => s.trim()).filter(Boolean).slice(0, 3);
+        const tagsHtml = tagTokens.map(tk => `<button type="button" class="pc-v2-tag-pill" onclick="setPcV2Theme('${escapeHtml(tk).replace(/'/g, "\\'")}')">${escapeHtml(tk)}</button>`).join('');
+
+        let countdownHtml = '';
+        if (isCountdown && item.targetTime) {
+            const rem = item.targetTime - now;
+            if (rem <= 0) countdownHtml = `<div class="pc-v2-countdown-pill">✅ 已可開打！</div>`;
+            else {
+                const h = Math.floor(rem / 3600000);
+                const m = Math.floor((rem % 3600000) / 60000);
+                countdownHtml = `<div class="pc-v2-countdown-pill">⏳ 剩餘 ${h}h ${m}m</div>`;
+            }
+        }
+
+        let variantBarHtml = '';
+        if (variantCtx && variantCtx.variants && variantCtx.variants.length > 1) {
+            const vList = variantCtx.variants;
+            const vLabels = variantCtx.labels || [];
+            const activeIdx = variantCtx.activeIdx || 0;
+            const safeGk = String(variantCtx.groupKey || item.id).replace(/'/g, "\\'");
+            if (vList.length <= 3) {
+                variantBarHtml = `<div class="pc-v2-variant-bar" onclick="event.stopPropagation()">` +
+                    vList.map((vIt, idx) => {
+                        const act = idx === activeIdx ? ' is-active' : '';
+                        const disc = vIt.discontinued ? ' is-disc' : '';
+                        const star = favSet.has(vIt.id) ? ' ★' : '';
+                        return `<button type="button" class="pc-v2-variant-btn${act}${disc}" onclick="switchPcV2Variant('${safeGk}', ${idx}, event)">${escapeHtml(vLabels[idx] || '')}${star}</button>`;
+                    }).join('') + `</div>`;
+            } else {
+                const curLbl = escapeHtml(vLabels[activeIdx] || '');
+                variantBarHtml = `<div class="pc-v2-variant-bar" onclick="event.stopPropagation()">
+                    <button type="button" class="pc-v2-variant-btn" style="flex:0 0 auto;" onclick="switchPcV2Variant('${safeGk}', ${activeIdx - 1}, event)">◀</button>
+                    <span class="pc-v2-variant-btn is-active${item.discontinued ? ' is-disc' : ''}" style="text-align:center;cursor:default;">${curLbl} (${activeIdx + 1}/${vList.length})</span>
+                    <button type="button" class="pc-v2-variant-btn" style="flex:0 0 auto;" onclick="switchPcV2Variant('${safeGk}', ${activeIdx + 1}, event)">▶</button>
+                </div>`;
+            }
+        }
+
+        const card = document.createElement('div');
+        card.className = 'pc-v2-card';
+        if (variantCtx && variantCtx.groupKey) card.setAttribute('data-pc-v2-group', variantCtx.groupKey);
+        const safeId = String(item.id || '').replace(/'/g, "\\'");
+        const isMushType = String(item.type || '').trim() === '菇';
+        const hasClearBtn = isMushType && item.targetTime && item.targetTime > now;
+        const remSec = hasClearBtn ? Math.max(0, Math.floor((item.targetTime - now) / 1000)) : 0;
+        const initH = remSec > 0 ? Math.floor(remSec / 3600) : 0;
+        const initM = remSec > 0 ? Math.floor((remSec % 3600) / 60) : 0;
+        const timeSetRow = isMushType ? `
+            <div id="pc-v2-ts-${escapeHtml(item.id)}" class="pc-v2-time-setter" style="display:none;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                    <span style="font-size:10px; font-weight:700; color:#38bdf8;">⏱ 快速設定剩餘時間</span>
+                    <button type="button" onclick="togglePcV2TimeSetter('${safeId}', event)" style="background:transparent; border:none; color:#94a3b8; font-size:11px; cursor:pointer; padding:0 2px;">✕</button>
+                </div>
+                <div style="display:flex; align-items:center; gap:4px;">
+                    <div style="display:flex; flex:1; min-width:0; align-items:center; justify-content:center; gap:2px; background:#0b1220; border:1px solid #2b4573; border-radius:6px; padding:2px 4px;">
+                        <input type="text" inputmode="numeric" pattern="[0-9]*" value="${initH}" id="pc-v2-h-${escapeHtml(item.id)}" style="width:26px; padding:0; font-size:12.5px; font-weight:700; border:none; text-align:right; background:transparent; color:#f8fafc; outline:none;" onfocus="this.select()">
+                        <span style="font-size:10px; color:#94a3b8;">h</span>
+                        <span style="color:#475569;">:</span>
+                        <input type="text" inputmode="numeric" pattern="[0-9]*" value="${initM}" id="pc-v2-m-${escapeHtml(item.id)}" style="width:26px; padding:0; font-size:12.5px; font-weight:700; border:none; text-align:right; background:transparent; color:#f8fafc; outline:none;" onfocus="this.select()">
+                        <span style="font-size:10px; color:#94a3b8;">m</span>
+                    </div>
+                    <button type="button" onclick="setPostcardTime('${safeId}','pc-v2-h-${safeId}','pc-v2-m-${safeId}')" style="background:linear-gradient(135deg,#0ea5e9,#2563eb); color:#fff; border:none; border-radius:6px; padding:4px 8px; font-size:11.5px; font-weight:800; cursor:pointer;">✓</button>
+                    ${hasClearBtn ? `<button type="button" onclick="clearPostcardTime('${safeId}')" title="清除倒數" style="background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid rgba(248,113,113,0.45); border-radius:6px; padding:4px 6px; font-size:11px; font-weight:700; cursor:pointer;">✕</button>` : ''}
+                </div>
+            </div>` : '';
+        card.innerHTML = `
+            <div class="pc-v2-img-col">
+                <div class="pc-v2-img-wrap">
+                    ${safeImg ? `<img src="${safeImg}" loading="lazy" class="pc-v2-img" onclick="openImageLightbox(this.src)" alt="">` : `<div class="pc-v2-img-empty">無圖片</div>`}
+                    ${item.discontinued ? `<div class="pc-v2-disc-mark"><span>絕版</span></div>` : ''}
+                    ${timePill ? `<span class="pc-v2-time-pill">${timePill}</span>` : ''}
+                </div>
+                ${variantBarHtml}
+            </div>
+            <div class="pc-v2-body">
+                <div class="pc-v2-title-row">
+                    <div class="pc-v2-title" title="${escapeHtml(item.name || '')}">${escapeHtml(item.name || '')}</div>
+                    <div class="pc-v2-icons">
+                        <button type="button" class="pc-v2-icon-btn${isFav ? ' is-star' : ''}" onclick="toggleCollectPostcard('${safeId}')" title="${isFav ? '取消收藏' : '標記已收藏'}">${isFav ? '★' : '☆'}</button>
+                        <button type="button" class="pc-v2-icon-btn${isPcFav ? ' is-fav' : ''}" onclick="togglePcFav('${safeId}')" title="${isPcFav ? '取消我的最愛' : '加入我的最愛'}">${isPcFav ? '♥' : '♡'}</button>
+                    </div>
+                </div>
+                <div class="pc-v2-loc" title="${escapeHtml(locStr)}">📍 ${escapeHtml(locStr)}${item.type ? ` · ${escapeHtml(item.type)}` : ''}</div>
+                ${countdownHtml}
+                <div class="pc-v2-tags">${tagsHtml}</div>
+                ${timeSetRow}
+                <div class="pc-v2-actions">
+                    <button type="button" class="pc-v2-act-btn pc-v2-act-copy" onclick="copyCoords('${coordsJs}', this)" title="複製座標">📍 複製</button>
+                    ${safeCoords ? `<button type="button" class="pc-v2-act-btn pc-v2-act-map" onclick="goToMapCoords('${coordsJs}')" title="在地圖上查看">🗺️<span class="pc-v2-btn-txt"> 地圖</span></button>` : ''}
+                    ${isMushType ? `<button type="button" class="pc-v2-act-btn pc-v2-act-timer${hasClearBtn ? ' is-on' : ''}" onclick="togglePcV2TimeSetter('${safeId}', event)" title="快速設定剩餘時間">⏱️</button>` : ''}
+                    <button type="button" class="pc-v2-act-btn pc-v2-act-edit" onclick="openTimeModalById('${safeId}', 'postcard')" title="修改明信片">✏️</button>
+                </div>
+            </div>
+        `;
+        return card;
+    };
+
+    // 8. 倒數中明信片置頂區（有倒數才顯示）
+    const countdownItems = [];
+    const normalItems = [];
+    filtered.forEach(item => {
+        if (String(item.type || '').trim() === '菇' && item.targetTime != null && (item.targetTime - now > -300000)) {
+            countdownItems.push(item);
+        } else {
+            normalItems.push(item);
+        }
+    });
+
+    const cdWrap = document.getElementById('pc-v2-countdown');
+    if (cdWrap) {
+        if (countdownItems.length > 0) {
+            countdownItems.sort((a, b) => (a.targetTime || 0) - (b.targetTime || 0));
+            cdWrap.style.display = 'flex';
+            cdWrap.innerHTML = `<div class="pc-v2-countdown-head"><span>⏳ 倒數中明信片 (${countdownItems.length})</span><button type="button" class="pc-v2-ctrl-btn" onclick="copyCountdownPostcardCoords(this)">📋 複製倒數座標</button></div>`;
+            const cdGrid = document.createElement('div');
+            cdGrid.className = 'pc-v2-grid' + (pcV2State.layout === 'list' ? ' is-list' : '');
+            countdownItems.forEach(it => cdGrid.appendChild(buildV2Card(it, null, true)));
+            cdWrap.appendChild(cdGrid);
+        } else {
+            cdWrap.style.display = 'none';
+            cdWrap.innerHTML = '';
+        }
+    }
+
+    // 9. 主列表（含同座標同種類現行＋絕版自動合併 + 分批漸進載入）
+    window._pcV2VariantRegistry = {};
+    const gridEl = document.getElementById('pc-v2-grid');
+    const emptyEl = document.getElementById('pc-v2-empty');
+    const moreWrap = document.getElementById('pc-v2-load-more-wrap');
+    const moreBtn = document.getElementById('pc-v2-load-more-btn');
+    if (!gridEl) return;
+
+    gridEl.className = 'pc-v2-grid' + (pcV2State.layout === 'list' ? ' is-list' : '');
+    gridEl.innerHTML = '';
+
+    const variantGroups = groupPcV2Variants(normalItems);
+    const preferDiscDefault = pcV2State.theme === '絕版' || pcV2State.search.includes('絕版');
+    const visibleGroups = variantGroups.slice(0, pcV2State.limit);
+    const frag = document.createDocumentFragment();
+
+    visibleGroups.forEach(vg => {
+        if (vg.variants.length === 1) {
+            frag.appendChild(buildV2Card(vg.variants[0], null, false));
+            return;
+        }
+        const gk = vg.groupKey;
+        let idx = window._pcV2VariantIndex[gk];
+        if (typeof idx !== 'number' || idx < 0 || idx >= vg.variants.length) {
+            if (preferDiscDefault) {
+                const fDisc = vg.variants.findIndex(v => v.discontinued);
+                idx = fDisc >= 0 ? fDisc : 0;
+            } else {
+                idx = 0;
+            }
+        }
+        const buildThis = (targetIdx) => buildV2Card(vg.variants[targetIdx], {
+            groupKey: gk,
+            variants: vg.variants,
+            labels: vg.labels,
+            activeIdx: targetIdx
+        }, false);
+        window._pcV2VariantRegistry[gk] = { variants: vg.variants, labels: vg.labels, buildCard: buildThis };
+        frag.appendChild(buildThis(idx));
+    });
+    gridEl.appendChild(frag);
+
+    const hasAny = countdownItems.length > 0 || visibleGroups.length > 0;
+    if (emptyEl) emptyEl.style.display = hasAny ? 'none' : 'block';
+    if (moreWrap && moreBtn) {
+        const remain = variantGroups.length - visibleGroups.length;
+        if (remain > 0) {
+            moreWrap.style.display = 'flex';
+            moreBtn.textContent = `載入更多明信片（還有 ${remain} 張）`;
+        } else {
+            moreWrap.style.display = 'none';
+        }
+    }
+}
+
+// 攔截導覽列按鈕的系統長按 contextmenu（防止 Android/iOS 長按「複製暫存」跳出原生複製選單）
+document.addEventListener('contextmenu', (e) => {
+    if (e.target && e.target.closest && e.target.closest('.bottom-nav .nav-item')) {
+        e.preventDefault();
+    }
+});

@@ -6764,3 +6764,1391 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     }
 }
 
+
+/* ===== 明信片新／舊版本切換列 ===== */
+.pc-ui-ver-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 12px;
+    margin-bottom: 8px;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+}
+.pc-ui-ver-bar.is-v2 {
+    background: linear-gradient(135deg, #0d182d, #132442);
+    border-color: #253b63;
+}
+.pc-ui-ver-label {
+    font-size: 12px;
+    font-weight: 800;
+    color: #475569;
+}
+.pc-ui-ver-bar.is-v2 .pc-ui-ver-label {
+    color: #bae6fd;
+}
+.pc-ui-ver-btn {
+    border: 1px solid #38bdf8;
+    background: linear-gradient(135deg, #0284c7, #1d4ed8);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.28);
+    transition: transform 0.15s, filter 0.15s;
+}
+.pc-ui-ver-btn:hover {
+    filter: brightness(1.08);
+}
+.pc-ui-ver-btn:active {
+    transform: scale(0.97);
+}
+.pc-ui-ver-bar.is-v2 .pc-ui-ver-btn {
+    background: #1e2f50;
+    border-color: #3b5587;
+    color: #e2e8f0;
+    box-shadow: none;
+}
+
+/* ===== 明信片新版圖鑑 (v2 深藍配色) ===== */
+.pc-v2-shell {
+    background: #0b1220;
+    color: #f1f5f9;
+    border-radius: 16px;
+    padding: 14px;
+    border: 1px solid #1e2f50;
+    box-shadow: 0 10px 30px rgba(2, 6, 23, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.pc-v2-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.pc-v2-type-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    flex: 1;
+    min-width: 0;
+    scrollbar-width: none;
+}
+.pc-v2-type-pills::-webkit-scrollbar {
+    display: none;
+}
+.pc-v2-type-pill {
+    flex-shrink: 0;
+    border: 1px solid #24375c;
+    background: #121f38;
+    color: #cbd5e1;
+    font-size: 12.5px;
+    font-weight: 800;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.15s;
+}
+.pc-v2-type-pill:hover {
+    border-color: #38bdf8;
+    color: #ffffff;
+}
+.pc-v2-type-pill.is-active {
+    background: linear-gradient(135deg, #0284c7, #2563eb);
+    border-color: #38bdf8;
+    color: #ffffff;
+    box-shadow: 0 2px 10px rgba(14, 165, 233, 0.32);
+}
+.pc-v2-type-cnt {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.45);
+    color: #93c5fd;
+}
+.pc-v2-type-pill.is-active .pc-v2-type-cnt {
+    background: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+}
+.pc-v2-view-toggle {
+    display: inline-flex;
+    align-items: center;
+    background: #121f38;
+    border: 1px solid #24375c;
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+    flex-shrink: 0;
+}
+.pc-v2-view-btn {
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 14px;
+    width: 32px;
+    height: 28px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.pc-v2-view-btn.is-active {
+    background: #1d4ed8;
+    color: #ffffff;
+}
+
+/* 三段主分頁 (國家 / 主題 / 最愛) */
+.pc-v2-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: #101b30;
+    border-radius: 12px;
+    border: 1px solid #1e2f50;
+    overflow: hidden;
+}
+.pc-v2-tab {
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 13.5px;
+    font-weight: 800;
+    padding: 10px 8px;
+    cursor: pointer;
+    position: relative;
+    transition: color 0.15s, background 0.15s;
+}
+.pc-v2-tab:hover {
+    color: #e2e8f0;
+    background: rgba(56, 189, 248, 0.06);
+}
+.pc-v2-tab.is-active {
+    color: #ffffff;
+    background: rgba(56, 189, 248, 0.12);
+}
+.pc-v2-tab.is-active::after {
+    content: '';
+    position: absolute;
+    left: 22%;
+    right: 22%;
+    bottom: 0;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: #38bdf8;
+}
+
+/* 橫向膠囊列 + 搜尋框 */
+.pc-v2-chip-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #101b30;
+    border: 1px solid #1e2f50;
+    border-radius: 999px;
+    padding: 5px 8px;
+}
+.pc-v2-chip-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    flex: 1;
+    min-width: 0;
+    scrollbar-width: none;
+}
+.pc-v2-chip-bar::-webkit-scrollbar,
+.pc-v2-city-bar::-webkit-scrollbar {
+    display: none;
+}
+.pc-v2-chip {
+    flex-shrink: 0;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s;
+}
+.pc-v2-chip:hover {
+    color: #f1f5f9;
+    background: rgba(56, 189, 248, 0.1);
+}
+.pc-v2-chip.is-active {
+    background: rgba(37, 99, 235, 0.35);
+    border-color: #38bdf8;
+    color: #ffffff;
+}
+.pc-v2-search-box {
+    display: flex;
+    align-items: center;
+    background: #0b1220;
+    border: 1px solid #24375c;
+    border-radius: 999px;
+    padding: 4px 10px;
+    gap: 5px;
+    flex-shrink: 0;
+    width: 190px;
+}
+.pc-v2-search-icon {
+    font-size: 12px;
+    opacity: 0.8;
+}
+.pc-v2-search-input {
+    border: none;
+    background: transparent;
+    color: #f1f5f9;
+    font-size: 12.5px;
+    outline: none;
+    width: 100%;
+    min-width: 0;
+}
+.pc-v2-search-input::placeholder {
+    color: #64748b;
+}
+.pc-v2-search-clear {
+    border: none;
+    background: none;
+    color: #94a3b8;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 0 2px;
+}
+.pc-v2-city-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 2px 2px;
+    scrollbar-width: none;
+}
+.pc-v2-city-chip {
+    flex-shrink: 0;
+    border: 1px solid #24375c;
+    background: #121f38;
+    color: #93c5fd;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 3.5px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.pc-v2-city-chip.is-active {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #ffffff;
+}
+
+/* 次工具列 */
+.pc-v2-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.pc-v2-summary {
+    font-size: 12px;
+    font-weight: 700;
+    color: #94a3b8;
+}
+.pc-v2-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.pc-v2-select,
+.pc-v2-ctrl-btn {
+    background: #121f38;
+    color: #e2e8f0;
+    border: 1px solid #263a60;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    outline: none;
+}
+.pc-v2-ctrl-btn:hover,
+.pc-v2-select:hover {
+    border-color: #38bdf8;
+}
+.pc-v2-ctrl-btn.is-active {
+    background: linear-gradient(135deg, #d97706, #b45309);
+    border-color: #fbbf24;
+    color: #ffffff;
+}
+.pc-v2-custom-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    background: #121f38;
+    border: 1px solid #263a60;
+    border-radius: 10px;
+    font-size: 12px;
+    color: #cbd5e1;
+    flex-wrap: wrap;
+}
+.pc-v2-custom-input {
+    background: #0b1220;
+    color: #f1f5f9;
+    border: 1px solid #2b416b;
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 12px;
+    color-scheme: dark;
+}
+
+/* 倒數中明信片置頂區 */
+.pc-v2-countdown {
+    background: rgba(127, 29, 29, 0.2);
+    border: 1px solid rgba(248, 113, 113, 0.35);
+    border-radius: 12px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.pc-v2-countdown-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #fca5a5;
+}
+
+/* 卡片網格（大圖示）與橫式小圖示 */
+.pc-v2-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 14px;
+}
+.pc-v2-card {
+    background: #121d33;
+    border: 1px solid #223558;
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+    position: relative;
+}
+.pc-v2-card:hover {
+    border-color: #38bdf8;
+    box-shadow: 0 8px 22px rgba(2, 6, 23, 0.45);
+}
+.pc-v2-img-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    background: #0a101d;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.pc-v2-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    cursor: zoom-in;
+    background: #0a101d;
+}
+.pc-v2-img-empty {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+}
+.pc-v2-time-pill {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    background: rgba(11, 18, 32, 0.78);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    color: #e2e8f0;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    pointer-events: none;
+}
+.pc-v2-disc-mark {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+.pc-v2-disc-mark span {
+    transform: rotate(-28deg);
+    font-size: 24px;
+    font-weight: 900;
+    color: rgba(248, 113, 113, 0.88);
+    border: 3px solid rgba(248, 113, 113, 0.88);
+    padding: 2px 10px;
+    border-radius: 6px;
+    letter-spacing: 3px;
+    background: rgba(15, 23, 42, 0.35);
+}
+.pc-v2-variant-bar {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 7px;
+    background: #0e1729;
+    border-bottom: 1px solid #1e2f50;
+}
+.pc-v2-variant-btn {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2.5px 5px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.pc-v2-variant-btn.is-active {
+    background: #1e3a6d;
+    border-color: #38bdf8;
+    color: #ffffff;
+}
+.pc-v2-variant-btn.is-disc.is-active {
+    background: rgba(185, 28, 28, 0.35);
+    border-color: #f87171;
+    color: #fecaca;
+}
+.pc-v2-body {
+    padding: 11px 12px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+}
+.pc-v2-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+}
+.pc-v2-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 14.5px;
+    font-weight: 800;
+    color: #f8fafc;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-height: 1.3em;
+}
+.pc-v2-actions {
+    display: flex;
+    gap: 5px;
+    margin-top: auto;
+    padding-top: 6px;
+    border-top: 1px solid rgba(36, 55, 92, 0.7);
+    align-items: stretch;
+}
+.pc-v2-act-btn {
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 5px 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    white-space: nowrap;
+    line-height: 1.2;
+    transition: filter 0.15s, transform 0.12s;
+}
+.pc-v2-act-btn:hover {
+    filter: brightness(1.06);
+}
+.pc-v2-act-btn:active {
+    transform: scale(0.97);
+}
+.pc-v2-act-copy {
+    flex: 1.2;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+.pc-v2-act-map {
+    flex: 0.95;
+    background: #f0fdf4;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+}
+.pc-v2-act-timer {
+    flex: 0 0 auto;
+    padding: 5px 8px;
+    background: #f8fafc;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+.pc-v2-act-timer.is-on {
+    background: #e0f2fe;
+    color: #0284c7;
+    border-color: #7dd3fc;
+}
+.pc-v2-act-edit {
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    background: #f59e0b;
+    color: #ffffff;
+    border: 1px solid #d97706;
+}
+.pc-v2-time-setter {
+    margin-top: 4px;
+    padding: 6px;
+    background: #0d1729;
+    border: 1px solid #2b4573;
+    border-radius: 9px;
+}
+.pc-v2-loc {
+    font-size: 11.5px;
+    color: #94a3b8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pc-v2-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-height: 22px;
+}
+.pc-v2-tag-pill {
+    font-size: 11px;
+    font-weight: 700;
+    color: #bae6fd;
+    background: #172745;
+    border: 1px solid #263f6b;
+    padding: 2px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.pc-v2-tag-pill:hover {
+    border-color: #38bdf8;
+    color: #ffffff;
+}
+.pc-v2-countdown-pill {
+    font-size: 11px;
+    font-weight: 800;
+    color: #fecaca;
+    background: rgba(220, 38, 38, 0.25);
+    border: 1px solid rgba(248, 113, 113, 0.45);
+    padding: 2px 8px;
+    border-radius: 999px;
+    width: fit-content;
+}
+.pc-v2-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 6px;
+    border-top: 1px solid rgba(36, 55, 92, 0.7);
+}
+.pc-v2-coord-pill {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid #263a60;
+    background: #0d1729;
+    color: #cbd5e1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: border-color 0.15s, color 0.15s;
+}
+.pc-v2-coord-pill:hover {
+    border-color: #38bdf8;
+    color: #ffffff;
+}
+.pc-v2-icons {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    position: relative;
+}
+.pc-v2-icon-btn {
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 15px;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s, color 0.15s;
+}
+.pc-v2-icon-btn:hover {
+    background: rgba(56, 189, 248, 0.14);
+    color: #ffffff;
+}
+.pc-v2-icon-btn.is-star {
+    color: #facc15;
+}
+.pc-v2-icon-btn.is-fav {
+    color: #fb7185;
+}
+.pc-v2-more-menu {
+    position: absolute;
+    right: 0;
+    bottom: 34px;
+    z-index: 40;
+    min-width: 140px;
+    background: #0f1b33;
+    border: 1px solid #335082;
+    border-radius: 10px;
+    padding: 5px;
+    box-shadow: 0 10px 26px rgba(2, 6, 23, 0.65);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.pc-v2-more-item {
+    border: none;
+    background: transparent;
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 9px;
+    border-radius: 7px;
+    cursor: pointer;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+.pc-v2-more-item:hover {
+    background: #1d3563;
+}
+
+/* 小圖示模式（多欄橫式緊湊卡，左縮圖右資訊） */
+.pc-v2-grid.is-list {
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 12px;
+}
+.pc-v2-grid.is-list .pc-v2-card {
+    flex-direction: row;
+    align-items: stretch;
+}
+.pc-v2-grid.is-list .pc-v2-img-col {
+    width: 128px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+}
+.pc-v2-grid.is-list .pc-v2-img-wrap {
+    flex: 1;
+    aspect-ratio: 1 / 1;
+    min-height: 118px;
+}
+.pc-v2-grid.is-list .pc-v2-img {
+    object-fit: contain;
+    object-position: center;
+}
+.pc-v2-grid.is-list .pc-v2-time-pill {
+    top: 6px;
+    right: 6px;
+    bottom: auto;
+    font-size: 9.5px;
+    padding: 2px 6px;
+}
+.pc-v2-grid.is-list .pc-v2-body {
+    min-width: 0;
+    padding: 9px 11px 8px;
+    gap: 4px;
+}
+.pc-v2-grid.is-list .pc-v2-footer {
+    padding-top: 5px;
+}
+.pc-v2-empty {
+    text-align: center;
+    padding: 36px 12px;
+    color: #94a3b8;
+    font-size: 13.5px;
+    font-weight: 700;
+}
+.pc-v2-load-more-wrap {
+    display: flex;
+    justify-content: center;
+    padding-top: 4px;
+}
+.pc-v2-load-more-btn {
+    border: 1px solid #38bdf8;
+    background: #132547;
+    color: #bae6fd;
+    font-size: 13px;
+    font-weight: 800;
+    padding: 8px 24px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+.pc-v2-load-more-btn:hover {
+    background: #1d4ed8;
+    color: #ffffff;
+}
+
+@media (max-width: 640px) {
+    .pc-v2-shell {
+        padding: 10px;
+        border-radius: 12px;
+        gap: 8px;
+    }
+    .pc-v2-chip-wrap {
+        flex-direction: column;
+        align-items: stretch;
+        border-radius: 12px;
+        padding: 6px;
+        gap: 6px;
+    }
+    .pc-v2-search-box {
+        width: 100%;
+    }
+    .pc-v2-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .pc-v2-body {
+        padding: 8px;
+        gap: 4px;
+    }
+    .pc-v2-title {
+        font-size: 12.5px;
+    }
+    .pc-v2-coord-pill {
+        font-size: 10px;
+        padding: 4px 7px;
+    }
+    .pc-v2-icon-btn {
+        width: 24px;
+        height: 24px;
+        font-size: 13.5px;
+    }
+    .pc-v2-act-btn {
+        font-size: 11px;
+        padding: 4px 5px;
+    }
+    .pc-v2-act-map .pc-v2-btn-txt {
+        display: none;
+    }
+    .pc-v2-grid.is-list {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+    .pc-v2-grid.is-list .pc-v2-img-col {
+        width: 106px;
+    }
+}
+
+/* ===== 新版明信片啟用時：全頁深藍外框與冬夜聖誕氣氛 ===== */
+body.pc-v2-active {
+    background: linear-gradient(180deg, #060f20 0%, #0b1830 55%, #071226 100%) !important;
+    color: #f1f5f9;
+}
+body.pc-v2-active .app-header {
+    background: rgba(10, 20, 40, 0.94) !important;
+    border-bottom-color: #1f355c !important;
+    color: #f1f5f9 !important;
+    backdrop-filter: blur(8px);
+}
+body.pc-v2-active .app-header h2 {
+    color: #e0f2fe !important;
+}
+body.pc-v2-active .bottom-nav {
+    background: #0a1529 !important;
+    border-color: #1f355c !important;
+    box-shadow: 2px 0 14px rgba(2, 6, 23, 0.45) !important;
+}
+body.pc-v2-active .nav-item {
+    color: #94a3b8 !important;
+}
+body.pc-v2-active .nav-item:hover {
+    background: rgba(56, 189, 248, 0.12) !important;
+    color: #e0f2fe !important;
+}
+body.pc-v2-active .nav-item.active {
+    background: rgba(14, 165, 233, 0.22) !important;
+    color: #7dd3fc !important;
+}
+
+/* 聖誕冬夜微光燈串與柔和飄雪裝飾（純 CSS、不干擾點擊） */
+body.pc-v2-active .pc-v2-shell {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(180deg, #0c1931 0%, #091326 100%);
+    border: 1px solid #284270;
+    box-shadow: 0 12px 34px rgba(2, 6, 23, 0.55), inset 0 1px 0 rgba(125, 211, 252, 0.16);
+}
+body.pc-v2-active .pc-v2-shell::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: repeating-linear-gradient(
+        90deg,
+        #ef4444 0 18px,
+        #facc15 18px 36px,
+        #22c55e 36px 54px,
+        #38bdf8 54px 72px
+    );
+    opacity: 0.85;
+    box-shadow: 0 0 12px rgba(250, 204, 21, 0.45);
+    pointer-events: none;
+    z-index: 2;
+}
+body.pc-v2-active .pc-v2-shell::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    background-image:
+        radial-gradient(2px 2px at 12% 14%, rgba(255, 255, 255, 0.55) 50%, transparent 100%),
+        radial-gradient(2.5px 2.5px at 28% 32%, rgba(186, 230, 253, 0.5) 50%, transparent 100%),
+        radial-gradient(2px 2px at 46% 18%, rgba(254, 240, 138, 0.45) 50%, transparent 100%),
+        radial-gradient(2.5px 2.5px at 67% 26%, rgba(255, 255, 255, 0.5) 50%, transparent 100%),
+        radial-gradient(2px 2px at 84% 12%, rgba(186, 230, 253, 0.55) 50%, transparent 100%),
+        radial-gradient(2px 2px at 92% 40%, rgba(255, 255, 255, 0.4) 50%, transparent 100%),
+        radial-gradient(1.5px 1.5px at 20% 60%, rgba(255, 255, 255, 0.35) 50%, transparent 100%),
+        radial-gradient(2px 2px at 58% 72%, rgba(186, 230, 253, 0.4) 50%, transparent 100%),
+        radial-gradient(1.5px 1.5px at 78% 82%, rgba(254, 240, 138, 0.35) 50%, transparent 100%);
+    background-size: 320px 260px;
+    animation: pcV2SnowDrift 22s linear infinite;
+    opacity: 0.65;
+}
+body.pc-v2-active .pc-v2-shell > * {
+    position: relative;
+    z-index: 2;
+}
+body.pc-v2-active .pc-ui-ver-bar.is-v2 {
+    background: linear-gradient(135deg, #0d1c36, #162a4d);
+    border-color: #2b4573;
+    box-shadow: 0 2px 10px rgba(2, 6, 23, 0.35);
+}
+body.pc-v2-active .pc-v2-card {
+    border-color: #263f6b;
+}
+body.pc-v2-active .pc-v2-card:hover {
+    border-color: #facc15;
+    box-shadow: 0 8px 22px rgba(2, 6, 23, 0.55), 0 0 0 1px rgba(250, 204, 21, 0.25);
+}
+@keyframes pcV2SnowDrift {
+    0% { background-position: 0 0; }
+    100% { background-position: 90px 260px; }
+}
+
+/* ===== 聖誕版本顯眼主按鈕（切換鈕 + 新版主畫面按鈕） ===== */
+.pc-ui-ver-btn {
+    border: 1.5px solid #facc15;
+    background: linear-gradient(135deg, #dc2626 0%, #b91c1c 55%, #15803d 100%);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 900;
+    padding: 6px 14px;
+    box-shadow: 0 3px 12px rgba(220, 38, 38, 0.35), 0 0 0 2px rgba(250, 204, 21, 0.22);
+    letter-spacing: 0.3px;
+}
+body.pc-v2-active .fab {
+    background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%) !important;
+    border: 2px solid #facc15 !important;
+    color: #fffbeb !important;
+    box-shadow: 0 6px 20px rgba(220, 38, 38, 0.55), 0 0 14px rgba(250, 204, 21, 0.45) !important;
+}
+body.pc-v2-active .nav-item.active {
+    background: linear-gradient(135deg, rgba(220, 38, 38, 0.32), rgba(21, 128, 61, 0.28)) !important;
+    border: 1px solid rgba(250, 204, 21, 0.55) !important;
+    color: #fef08a !important;
+    box-shadow: 0 2px 10px rgba(220, 38, 38, 0.25);
+}
+body.pc-v2-active .pc-v2-type-pill.is-active {
+    background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+    border-color: #facc15;
+    color: #ffffff;
+    box-shadow: 0 3px 12px rgba(220, 38, 38, 0.42), 0 0 0 1px rgba(250, 204, 21, 0.3);
+}
+body.pc-v2-active .pc-v2-view-btn.is-active {
+    background: linear-gradient(135deg, #dc2626, #b91c1c);
+    color: #fef08a;
+    box-shadow: 0 0 8px rgba(250, 204, 21, 0.35);
+}
+body.pc-v2-active .pc-v2-tab.is-active {
+    color: #fef08a;
+    background: rgba(250, 204, 21, 0.1);
+}
+body.pc-v2-active .pc-v2-tab.is-active::after {
+    background: linear-gradient(90deg, #ef4444, #facc15, #22c55e);
+}
+body.pc-v2-active .pc-v2-chip.is-active {
+    background: linear-gradient(135deg, rgba(220, 38, 38, 0.45), rgba(21, 128, 61, 0.4));
+    border-color: #facc15;
+    color: #fffbeb;
+    box-shadow: 0 2px 8px rgba(220, 38, 38, 0.28);
+}
+body.pc-v2-active .pc-v2-city-chip.is-active {
+    background: linear-gradient(135deg, #15803d, #16a34a);
+    border-color: #facc15;
+    color: #ffffff;
+}
+body.pc-v2-active .pc-v2-load-more-btn {
+    background: linear-gradient(135deg, #dc2626, #b91c1c);
+    border: 1.5px solid #facc15;
+    color: #fffbeb;
+    box-shadow: 0 4px 14px rgba(220, 38, 38, 0.4);
+}
+body.pc-v2-active .pc-v2-load-more-btn:hover {
+    filter: brightness(1.08);
+}
+
+/* ===== 全站聖誕氛圍裝飾：閃爍立體小燈串 + 柔和飄雪 + 冬夜按鈕 ===== */
+.xmas-lights-bar,
+.xmas-snow-layer {
+    display: none;
+    pointer-events: none;
+}
+body.pc-v2-active .xmas-lights-bar {
+    display: flex;
+    position: fixed;
+    top: 48px;
+    left: 0;
+    right: 0;
+    height: 22px;
+    z-index: 118;
+    justify-content: space-around;
+    align-items: flex-start;
+    overflow: hidden;
+    padding: 0 12px;
+    background: radial-gradient(ellipse at top, rgba(250, 204, 21, 0.08), transparent 70%);
+}
+body.pc-v2-active .xmas-lights-bar::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: rgba(148, 163, 184, 0.35);
+}
+.xmas-bulb {
+    position: relative;
+    width: 9px;
+    height: 13px;
+    border-radius: 50% 50% 55% 55%;
+    margin-top: 4px;
+    flex-shrink: 0;
+    animation: xmasBulbGlow 2.4s ease-in-out infinite;
+}
+.xmas-bulb::before {
+    content: '';
+    position: absolute;
+    top: -3px;
+    left: 2px;
+    width: 5px;
+    height: 4px;
+    border-radius: 2px 2px 0 0;
+    background: #64748b;
+}
+.xmas-bulb.c-red {
+    background: #ef4444;
+    box-shadow: 0 0 10px 2px rgba(239, 68, 68, 0.75);
+}
+.xmas-bulb.c-gold {
+    background: #facc15;
+    box-shadow: 0 0 10px 2px rgba(250, 204, 21, 0.8);
+    animation-delay: 0.6s;
+}
+.xmas-bulb.c-green {
+    background: #22c55e;
+    box-shadow: 0 0 10px 2px rgba(34, 197, 94, 0.75);
+    animation-delay: 1.2s;
+}
+.xmas-bulb.c-blue {
+    background: #38bdf8;
+    box-shadow: 0 0 10px 2px rgba(56, 189, 248, 0.8);
+    animation-delay: 1.8s;
+}
+@keyframes xmasBulbGlow {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.42; transform: scale(0.92); }
+}
+
+body.pc-v2-active .xmas-snow-layer {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    overflow: hidden;
+}
+.xmas-flake {
+    position: absolute;
+    top: -24px;
+    color: #ffffff;
+    user-select: none;
+    text-shadow: 0 0 6px rgba(186, 230, 253, 0.85);
+    animation-name: xmasSnowFall;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+@keyframes xmasSnowFall {
+    0% {
+        transform: translate3d(0, -10px, 0) rotate(0deg);
+    }
+    50% {
+        transform: translate3d(var(--drift, 18px), 52vh, 0) rotate(180deg);
+    }
+    100% {
+        transform: translate3d(calc(var(--drift, 18px) * -0.5), 104vh, 0) rotate(360deg);
+    }
+}
+
+/* 左上角標題加上聖誕樹與雪花點綴 */
+body.pc-v2-active .app-header h2::after {
+    content: ' 🎄❄️';
+    font-size: 0.9em;
+}
+
+/* 新版明信片卡片底部按鈕融入冬夜深藍配色 */
+body.pc-v2-active .pc-v2-act-copy {
+    background: linear-gradient(135deg, #10264a, #173668);
+    color: #bae6fd;
+    border-color: #38bdf8;
+}
+body.pc-v2-active .pc-v2-act-map {
+    background: linear-gradient(135deg, #0f2f27, #144337);
+    color: #a7f3d0;
+    border-color: #34d399;
+}
+body.pc-v2-active .pc-v2-act-timer {
+    background: #162642;
+    color: #e2e8f0;
+    border-color: #3b588c;
+}
+body.pc-v2-active .pc-v2-act-timer.is-on {
+    background: #0c4a6e;
+    color: #7dd3fc;
+    border-color: #38bdf8;
+}
+body.pc-v2-active .pc-v2-act-edit {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #ffffff;
+    border-color: #fbbf24;
+}
+
+/* 移除原本平面的彩線（改由頂部立體燈串呈現） */
+body.pc-v2-active .pc-v2-shell::before {
+    height: 2px;
+    opacity: 0.55;
+}
+
+/* 聖誕橫幅版本列 */
+body.pc-v2-active .pc-ui-ver-bar.is-v2 {
+    background: linear-gradient(135deg, #10203e 0%, #1a2d52 50%, #14332a 100%);
+    border: 1px solid rgba(250, 204, 21, 0.45);
+    box-shadow: 0 4px 16px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(254, 240, 138, 0.18);
+}
+body.pc-v2-active .pc-ui-ver-bar.is-v2 .pc-ui-ver-label {
+    color: #fef08a;
+}
+
+/* 其他分頁在深藍聖誕夜背景下的標題與空狀態文字可讀性優化 */
+body.pc-v2-active .mush-section-heading,
+body.pc-v2-active #unclaimed-section-heading,
+body.pc-v2-active .settings-section-label {
+    color: #e0f2fe !important;
+    border-bottom-color: rgba(125, 211, 252, 0.35) !important;
+}
+body.pc-v2-active .empty-message {
+    color: #94a3b8 !important;
+}
+body.pc-v2-active .grid-card,
+body.pc-v2-active .settings-card {
+    box-shadow: 0 6px 20px rgba(2, 6, 23, 0.38);
+}
+
+@media (max-width: 1023px) {
+    body.pc-v2-active .xmas-lights-bar {
+        top: 44px;
+    }
+}
+
+/* ===== 今日提醒彈窗：深藍聖誕主題（隨新版深藍聖誕主題啟用） ===== */
+body.pc-v2-active #today-notice-modal {
+    background: rgba(2, 6, 23, 0.72) !important;
+    backdrop-filter: blur(4px);
+}
+body.pc-v2-active #today-notice-modal .modal-box {
+    background: #0b1529 !important;
+    border: 1.5px solid rgba(250, 204, 21, 0.52) !important;
+    box-shadow: 0 20px 48px rgba(2, 6, 23, 0.7), 0 0 22px rgba(250, 204, 21, 0.16) !important;
+}
+body.pc-v2-active #today-notice-modal .modal-box > div:first-child {
+    background: linear-gradient(135deg, #0f2042 0%, #18305a 50%, #881337 100%) !important;
+    border-bottom: 2px solid rgba(250, 204, 21, 0.65) !important;
+    position: relative;
+}
+body.pc-v2-active #today-notice-modal .modal-box > div:first-child > div > div > div:first-child::after {
+    content: ' 🎄❄️';
+    font-size: 0.88em;
+}
+body.pc-v2-active #today-notice-date-subtitle {
+    color: #fef08a !important;
+}
+body.pc-v2-active #today-notice-modal .modal-body {
+    background: linear-gradient(180deg, #0b1529 0%, #0f1c36 100%) !important;
+}
+body.pc-v2-active #today-notice-modal .modal-box > div:last-child {
+    background: #0f1c36 !important;
+    border-top: 1px solid #243a63 !important;
+}
+body.pc-v2-active #today-notice-modal .modal-box > div:last-child label {
+    color: #cbd5e1 !important;
+}
+body.pc-v2-active #today-notice-dont-show-checkbox {
+    accent-color: #facc15 !important;
+}
+body.pc-v2-active #today-notice-modal .modal-box > div:last-child .btn-default {
+    background: #16284a !important;
+    border-color: #38bdf8 !important;
+    color: #bae6fd !important;
+}
+body.pc-v2-active #today-notice-modal .modal-box > div:last-child .btn-primary {
+    background: linear-gradient(135deg, #dc2626, #b91c1c) !important;
+    border: 1px solid #facc15 !important;
+    color: #fffbeb !important;
+    box-shadow: 0 3px 12px rgba(220, 38, 38, 0.45) !important;
+}
+
+/* ===== 全站其他分頁深藍聖誕套用 + 主頁導覽按鈕聖誕特別版 ===== */
+body.pc-v2-active {
+    --card-bg: #121e36;
+    --bg: #071022;
+    --text: #f1f5f9;
+    --text-main: #f1f5f9;
+    --text-muted: #94a3b8;
+    --border: #253b63;
+}
+
+/* 主頁導覽按鈕（側欄／手機底欄）聖誕特別版 */
+body.pc-v2-active .bottom-nav .nav-item {
+    background: rgba(18, 32, 58, 0.72) !important;
+    border: 1px solid rgba(56, 189, 248, 0.16) !important;
+    color: #cbd5e1 !important;
+    transition: transform 0.15s, border-color 0.15s, background 0.15s;
+}
+body.pc-v2-active .bottom-nav .nav-item .nav-icon {
+    filter: drop-shadow(0 2px 5px rgba(250, 204, 21, 0.28));
+}
+body.pc-v2-active .bottom-nav .nav-item:hover {
+    background: rgba(30, 52, 92, 0.9) !important;
+    border-color: rgba(250, 204, 21, 0.5) !important;
+    color: #fef08a !important;
+    transform: translateY(-1px);
+}
+body.pc-v2-active .bottom-nav .nav-item.active {
+    background: linear-gradient(135deg, rgba(220, 38, 38, 0.45), rgba(21, 128, 61, 0.4)) !important;
+    border: 1.5px solid #facc15 !important;
+    color: #fef08a !important;
+    box-shadow: 0 3px 14px rgba(220, 38, 38, 0.35), inset 0 1px 0 rgba(254, 240, 138, 0.25) !important;
+}
+
+/* 設定分頁深藍聖誕卡片 */
+body.pc-v2-active .settings-quick-btn,
+body.pc-v2-active .settings-card {
+    background: #111d35 !important;
+    border: 1px solid #263f6b !important;
+    color: #f1f5f9 !important;
+    box-shadow: 0 6px 20px rgba(2, 6, 23, 0.42) !important;
+}
+body.pc-v2-active .settings-quick-btn:hover {
+    border-color: #facc15 !important;
+    background: #162647 !important;
+}
+body.pc-v2-active .settings-quick-title,
+body.pc-v2-active .settings-card-title,
+body.pc-v2-active .settings-field-label {
+    color: #f8fafc !important;
+}
+body.pc-v2-active .settings-quick-sub,
+body.pc-v2-active .settings-card-subtitle,
+body.pc-v2-active .settings-helper-text,
+body.pc-v2-active .settings-usage-text {
+    color: #94a3b8 !important;
+}
+body.pc-v2-active .settings-card-header {
+    background: linear-gradient(135deg, #16284a 0%, #1d3563 100%) !important;
+    border-bottom: 1px solid #2b4573 !important;
+}
+body.pc-v2-active .settings-card-header.amber,
+body.pc-v2-active .settings-card-header.yellow {
+    background: linear-gradient(135deg, #2d2312 0%, #3d2c10 100%) !important;
+    border-bottom-color: rgba(250, 204, 21, 0.35) !important;
+}
+body.pc-v2-active .settings-card-header.green {
+    background: linear-gradient(135deg, #0f2c24 0%, #153e33 100%) !important;
+    border-bottom-color: rgba(52, 211, 153, 0.35) !important;
+}
+body.pc-v2-active .settings-card-header.purple {
+    background: linear-gradient(135deg, #1f1b42 0%, #2c245e 100%) !important;
+    border-bottom-color: rgba(167, 139, 250, 0.35) !important;
+}
+body.pc-v2-active .settings-card-body,
+body.pc-v2-active .settings-auth-box,
+body.pc-v2-active .settings-subpanel {
+    background: #0e182e !important;
+    border-color: #243a63 !important;
+    color: #e2e8f0 !important;
+}
+body.pc-v2-active .settings-btn,
+body.pc-v2-active .settings-btn-default,
+body.pc-v2-active .settings-btn-muted {
+    background: #182a4d !important;
+    border-color: #324f82 !important;
+    color: #e2e8f0 !important;
+}
+body.pc-v2-active .settings-btn:hover {
+    border-color: #38bdf8 !important;
+}
+body.pc-v2-active .settings-usage-pill,
+body.pc-v2-active .settings-count-pill {
+    background: #16284a !important;
+    border-color: #324f82 !important;
+    color: #fef08a !important;
+}
+
+/* 全站輸入框與下拉選單深藍化 */
+body.pc-v2-active .input-base,
+body.pc-v2-active .search-input,
+body.pc-v2-active .filter-select {
+    background: #0a1426 !important;
+    border-color: #2b4573 !important;
+    color: #f1f5f9 !important;
+    color-scheme: dark;
+}
+body.pc-v2-active .input-base::placeholder,
+body.pc-v2-active .search-input::placeholder {
+    color: #64748b !important;
+}
+
+/* 巨菇 / 特殊金盆 / 純點 / 舊版卡片與分組條深藍化 */
+body.pc-v2-active .grid-card,
+body.pc-v2-active .mush-card,
+body.pc-v2-active .pc-group-banner,
+body.pc-v2-active .group-header,
+body.pc-v2-active .gb-cal-header,
+body.pc-v2-active .gb-view-toggle-group,
+body.pc-v2-active .roster-container,
+body.pc-v2-active #player-roster {
+    background: #121e36 !important;
+    border-color: #263f6b !important;
+    color: #f1f5f9 !important;
+}
+body.pc-v2-active .grid-card:hover {
+    border-color: rgba(250, 204, 21, 0.7) !important;
+}
+body.pc-v2-active .card-title,
+body.pc-v2-active .pc-gb-name,
+body.pc-v2-active .pc-gb-pct,
+body.pc-v2-active .pc-gb-ratio {
+    color: #f8fafc !important;
+}
+body.pc-v2-active .pc-loc-line,
+body.pc-v2-active .pc-card-subname {
+    color: #94a3b8 !important;
+}
+body.pc-v2-active .card-img {
+    background: #0a101d !important;
+}
+body.pc-v2-active .btn-default {
+    background: #16284a !important;
+    border-color: #324f82 !important;
+    color: #bae6fd !important;
+}
+body.pc-v2-active .modal-box {
+    background: #101c34 !important;
+    border: 1px solid #2b4573 !important;
+    color: #f1f5f9 !important;
+}
+body.pc-v2-active .modal-header,
+body.pc-v2-active .modal-header h3,
+body.pc-v2-active .modal-header h4 {
+    color: #fef08a !important;
+}
+body.pc-v2-active .modal-sticky-footer {
+    background: linear-gradient(180deg, rgba(16, 28, 52, 0.88) 0%, #101c34 30%) !important;
+}
+body.pc-v2-active .pc-more-details {
+    background: #0e182e !important;
+    border-color: #263f6b !important;
+}
+body.pc-v2-active .pc-more-summary {
+    color: #cbd5e1 !important;
+}
+body.pc-v2-active .pc-more-body {
+    background: #0b1426 !important;
+    border-top-color: #243a63 !important;
+}
+
+/* 防止手機長按導覽按鈕（如複製暫存）誤觸系統文字選取與複製選單 */
+.bottom-nav .nav-item,
+.bottom-nav .nav-item * {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+}
