@@ -6432,7 +6432,6 @@ auth.onAuthStateChanged(function(user) {
         const badge = document.getElementById('post-more-badge');
         if (!badge) return;
         const fields = [
-            { id: 'post-subname', label: '下行' },
             { id: 'post-auth', label: '授權' },
             { id: 'post-note', label: '說明' },
             { id: 'post-image', label: '網址' }
@@ -6453,7 +6452,7 @@ auth.onAuthStateChanged(function(user) {
     window.updateEditPostMoreBadge = function() {
         const badge = document.getElementById('edit-post-more-badge');
         if (!badge) return;
-        const ids = ['edit-post-subname', 'edit-post-auth', 'edit-post-note', 'edit-post-image'];
+        const ids = ['edit-post-auth', 'edit-post-note', 'edit-post-image'];
         const count = ids.filter(id => {
             const el = document.getElementById(id);
             return el && el.value && el.value.trim().length > 0;
@@ -7679,14 +7678,19 @@ auth.onAuthStateChanged(function(user) {
             
             showTimeDiff(item.country || '', 'edit-post-tz-hint');
             
-            let pd = 0, ph = 0, pm = 0;
-            const pt = Number(item.targetTime);
-            if (!isNaN(pt) && pt - Date.now() > 0) {
-                let totalMins = Math.floor((pt - Date.now()) / 60000);
-                pd = Math.floor(totalMins / 1440); ph = Math.floor((totalMins % 1440) / 60); pm = totalMins % 60;
+            const dEl = document.getElementById('edit-post-days');
+            const hEl = document.getElementById('edit-post-hours');
+            const mEl = document.getElementById('edit-post-minutes');
+            if (dEl && hEl && mEl) {
+                let pd = 0, ph = 0, pm = 0;
+                const pt = Number(item.targetTime);
+                if (!isNaN(pt) && pt - Date.now() > 0) {
+                    let totalMins = Math.floor((pt - Date.now()) / 60000);
+                    pd = Math.floor(totalMins / 1440); ph = Math.floor((totalMins % 1440) / 60); pm = totalMins % 60;
+                }
+                dEl.value = pd; hEl.value = ph; mEl.value = pm;
+                togglePostcardTimeEdit();
             }
-            document.getElementById('edit-post-days').value = pd; document.getElementById('edit-post-hours').value = ph; document.getElementById('edit-post-minutes').value = pm;
-            togglePostcardTimeEdit();
         }
         document.getElementById('time-modal-submit-btn').onclick = submitDataEdit;
         document.getElementById('time-modal').style.display = 'flex';
@@ -7843,8 +7847,16 @@ auth.onAuthStateChanged(function(user) {
             const pType = toTW(document.getElementById('edit-post-type').value);
             let targetTime = null;
             if (pType === '菇') {
-                const d = parseInt(document.getElementById('edit-post-days').value, 10) || 0, h = parseInt(document.getElementById('edit-post-hours').value, 10) || 0, m = parseInt(document.getElementById('edit-post-minutes').value, 10) || 0;
-                if (d > 0 || h > 0 || m > 0) targetTime = Date.now() + (((d * 24 * 60) + (h * 60) + m) * 60 * 1000);
+                const dEl = document.getElementById('edit-post-days');
+                const hEl = document.getElementById('edit-post-hours');
+                const mEl = document.getElementById('edit-post-minutes');
+                if (dEl && hEl && mEl) {
+                    const d = parseInt(dEl.value, 10) || 0, h = parseInt(hEl.value, 10) || 0, m = parseInt(mEl.value, 10) || 0;
+                    if (d > 0 || h > 0 || m > 0) targetTime = Date.now() + (((d * 24 * 60) + (h * 60) + m) * 60 * 1000);
+                } else {
+                    const existingPc = postcardList.find(p => p.id === currentEditingTimeId);
+                    targetTime = (existingPc && existingPc.targetTime) ? existingPc.targetTime : null;
+                }
             }
 
             let updates = {
@@ -12993,7 +13005,7 @@ const distKey = `${cityName}__${distName}`;
         const isMissingActive = currentSearch === '缺';
         const isNoAuthActive = currentSearch === '未授權';
         const isDupActive = currentSearch === '重複';
-        const pcOnlyForDup = Array.isArray(postcardList) ? postcardList.filter(i => i.type !== '特殊金盆') : [];
+        const pcOnlyForDup = Array.isArray(postcardList) ? postcardList.filter(i => i.type !== '特殊金盆' && i.type !== '菇窩') : [];
         const dupMapForQuick = buildPostcardDupPartners(pcOnlyForDup);
         const dupTotalCount = dupMapForQuick.size;
         let html = `
@@ -13507,7 +13519,7 @@ const distKey = `${cityName}__${distName}`;
 
             return String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hant');
         }).filter(item => {
-            if (currentMode === 'postcard' && item.type === '特殊金盆') return false;
+            if (currentMode === 'postcard' && (item.type === '特殊金盆' || item.type === '菇窩')) return false;
             if (currentMode === 'goldbasin' && item.type !== '特殊金盆') return false;
 
             const favList = Array.isArray(cloudFavorites) ? cloudFavorites : [];
@@ -13570,7 +13582,7 @@ const distKey = `${cityName}__${distName}`;
                 if (typeof renderPostcardV2 === 'function') renderPostcardV2(false);
                 return;
             }
-            const pcOnly = postcardList.filter(i => i.type !== '特殊金盆');
+            const pcOnly = postcardList.filter(i => i.type !== '特殊金盆' && i.type !== '菇窩');
             const pcCountryEl = document.getElementById('postcard-country-filter');
             const pcCityEl = document.getElementById('postcard-city-filter');
             const pcSearchClearEl = document.getElementById('postcard-search-clear');
@@ -17724,7 +17736,7 @@ const distKey = `${cityName}__${distName}`;
         
         // 收集所有類型（來自兩個資料源）
         const types = new Set();
-        if (mapLayerActive.postcard) postcardList.forEach(pc => { if(pc.type) types.add(pc.type); });
+        if (mapLayerActive.postcard) postcardList.forEach(pc => { if(pc.type && pc.type !== '菇窩') types.add(pc.type); });
         if (mapLayerActive.mushroom) dataList.forEach(m => { if(m.kind) types.add('🍄 ' + m.kind); });
         if (mapLayerActive.landmark) landmarkList.forEach(lm => { if(lm.type) types.add('📍 ' + lm.type); });
         
@@ -17741,7 +17753,7 @@ const distKey = `${cityName}__${distName}`;
         // ── 明信片標記 ──
         if (mapLayerActive.postcard) {
             postcardList.forEach(pc => {
-                if (!pc.coords) return;
+                if (!pc.coords || pc.type === '菇窩') return;
                 const pcTypeKey = pc.type || '';
                 if (selectedType !== 'all' && pcTypeKey !== selectedType) return;
                 
@@ -18605,7 +18617,7 @@ const PC_V2_TYPE_META = [
     { key: '花', label: '花點', icon: '🌸' },
     { key: '菇', label: '菇點', icon: '🍄' },
     { key: '隱藏', label: '隱藏', icon: '🔒' },
-    { key: '菇窩', label: '菇窩', icon: '🏕️' },
+    // { key: '菇窩', label: '菇窩', icon: '🏕️' }, // 暫時隱藏菇窩
     { key: '節慶蘑菇', label: '節慶菇', icon: '🎉' }
 ];
 
@@ -18951,7 +18963,7 @@ function groupPcV2Variants(items) {
 function renderPostcardV2(resetLimit = false) {
     if (resetLimit) pcV2State.limit = 60;
     const now = Date.now();
-    const pcOnly = (postcardList || []).filter(i => i && i.type !== '特殊金盆');
+    const pcOnly = (postcardList || []).filter(i => i && i.type !== '特殊金盆' && i.type !== '菇窩');
     const favSet = new Set(Array.isArray(cloudFavorites) ? cloudFavorites : []);
     const pcFavSet = new Set(Array.isArray(cloudPcFav) ? cloudPcFav : []);
 
@@ -19338,3 +19350,247 @@ document.addEventListener('contextmenu', (e) => {
         e.preventDefault();
     }
 });
+
+// ===== 聖誕八音盒背景音樂（Web Audio API 零外部檔案合成 + 靜音開關） =====
+(function initXmasBgmModule() {
+    const STORAGE_KEY = 'pikmin_xmas_bgm';
+    const NOTE_FREQ = {
+        C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, B3: 246.94,
+        C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, Fs4: 369.99, G4: 392.00, A4: 440.00, Bb4: 466.16, B4: 493.88,
+        C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, A5: 880.00, B5: 987.77,
+        C6: 1046.50
+    };
+
+    // 三首經典聖誕八音盒輪播（[旋律音, 拍數, 可選低音伴奏]）
+    const SONGS = [
+        {
+            name: 'Jingle Bells',
+            bpm: 108,
+            notes: [
+                ['E5',1,'C4'],['E5',1],['E5',2,'G3'],
+                ['E5',1,'C4'],['E5',1],['E5',2,'G3'],
+                ['E5',1,'C4'],['G5',1],['C5',1.5,'E4'],['D5',0.5],['E5',4,'C4'],
+                ['F5',1,'F3'],['F5',1],['F5',1.5,'C4'],['F5',0.5],
+                ['F5',1,'C4'],['E5',1],['E5',1,'G3'],['E5',0.5],['E5',0.5],
+                ['E5',1,'D4'],['D5',1],['D5',1,'G3'],['E5',1],['D5',2,'G3'],['G5',2,'G3'],
+                ['E5',1,'C4'],['E5',1],['E5',2,'G3'],
+                ['E5',1,'C4'],['E5',1],['E5',2,'G3'],
+                ['E5',1,'C4'],['G5',1],['C5',1.5,'E4'],['D5',0.5],['E5',4,'C4'],
+                ['F5',1,'F3'],['F5',1],['F5',1.5,'C4'],['F5',0.5],
+                ['F5',1,'C4'],['E5',1],['E5',1,'G3'],['E5',0.5],['E5',0.5],
+                ['G5',1,'G3'],['G5',1],['F5',1,'B3'],['D5',1],['C5',4,'C4'],
+                [null,2]
+            ]
+        },
+        {
+            name: 'We Wish You a Merry Christmas',
+            bpm: 112,
+            notes: [
+                ['G4',1],
+                ['C5',1,'C4'],['C5',0.5],['D5',0.5],['C5',0.5],['B4',0.5],
+                ['A4',1,'F3'],['A4',1],['A4',1],
+                ['D5',1,'D4'],['D5',0.5],['E5',0.5],['D5',0.5],['C5',0.5],
+                ['B4',1,'G3'],['G4',1],['G4',1],
+                ['E5',1,'E4'],['E5',0.5],['F5',0.5],['E5',0.5],['D5',0.5],
+                ['C5',1,'A3'],['A4',1],['G4',0.5],['G4',0.5],
+                ['A4',1,'F3'],['D5',1,'G3'],['B4',1,'G3'],['C5',2.5,'C4'],
+                [null,1.5]
+            ]
+        },
+        {
+            name: 'Silent Night',
+            bpm: 84,
+            notes: [
+                ['G4',1.5,'C4'],['A4',0.5],['G4',1],['E4',3,'G3'],
+                ['G4',1.5,'C4'],['A4',0.5],['G4',1],['E4',3,'G3'],
+                ['D5',2,'G3'],['D5',1],['B4',3,'G3'],
+                ['C5',2,'C4'],['C5',1],['G4',3,'E4'],
+                ['A4',2,'F3'],['A4',1],['C5',1.5,'F3'],['B4',0.5],['A4',1],
+                ['G4',1.5,'C4'],['A4',0.5],['G4',1],['E4',3,'C4'],
+                ['D5',2,'G3'],['D5',1],['F5',1.5,'G3'],['D5',0.5],['B4',1],
+                ['C5',3,'C4'],['E5',3,'C4'],
+                ['C5',1.5,'C4'],['G4',0.5],['E4',1],['G4',1.5,'G3'],['F4',0.5],['D4',1],
+                ['C4',4,'C3'],
+                [null,2]
+            ]
+        }
+    ];
+
+    let audioCtx = null;
+    let masterGain = null;
+    let isPlaying = false;
+    let timerId = null;
+    let songIdx = 0;
+    let noteIdx = 0;
+    let wantAutoResume = localStorage.getItem(STORAGE_KEY) !== 'off';
+
+    function ensureAudio() {
+        if (audioCtx) return audioCtx;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        audioCtx = new AC();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0.24;
+
+        // 柔和低通濾波 + 輕微空間回音，讓合成音色接近溫暖八音盒
+        const lp = audioCtx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 3200;
+
+        const delay = audioCtx.createDelay();
+        delay.delayTime.value = 0.24;
+        const fb = audioCtx.createGain();
+        fb.gain.value = 0.18;
+        const wet = audioCtx.createGain();
+        wet.gain.value = 0.22;
+
+        masterGain.connect(lp);
+        lp.connect(audioCtx.destination);
+        lp.connect(delay);
+        delay.connect(fb);
+        fb.connect(delay);
+        delay.connect(wet);
+        wet.connect(audioCtx.destination);
+        return audioCtx;
+    }
+
+    function playMusicBoxNote(freq, durSec, isBass) {
+        if (!audioCtx || !masterGain || !freq) return;
+        const now = audioCtx.currentTime;
+        const decay = isBass ? Math.min(2.0, durSec * 1.45) : Math.min(1.85, Math.max(0.75, durSec * 1.4));
+
+        // 主音（溫暖正弦波）
+        const osc1 = audioCtx.createOscillator();
+        const g1 = audioCtx.createGain();
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(freq, now);
+        g1.gain.setValueAtTime(0.0001, now);
+        g1.gain.linearRampToValueAtTime(isBass ? 0.22 : 0.42, now + 0.014);
+        g1.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+        osc1.connect(g1);
+        g1.connect(masterGain);
+        osc1.start(now);
+        osc1.stop(now + decay + 0.04);
+
+        if (!isBass) {
+            // 八音盒泛音（高八度三角波，營造晶瑩鈴鐺感）
+            const osc2 = audioCtx.createOscillator();
+            const g2 = audioCtx.createGain();
+            osc2.type = 'triangle';
+            osc2.frequency.setValueAtTime(freq * 2, now);
+            g2.gain.setValueAtTime(0.0001, now);
+            g2.gain.linearRampToValueAtTime(0.09, now + 0.008);
+            g2.gain.exponentialRampToValueAtTime(0.0001, now + Math.min(0.45, decay * 0.5));
+            osc2.connect(g2);
+            g2.connect(masterGain);
+            osc2.start(now);
+            osc2.stop(now + Math.min(0.5, decay * 0.55));
+        }
+    }
+
+    function updateBgmButtonUI() {
+        const btn = document.getElementById('xmas-bgm-btn');
+        if (!btn) return;
+        const active = isPlaying || wantAutoResume;
+        btn.classList.toggle('is-playing', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        btn.textContent = active ? '🎵' : '🔇';
+        btn.title = active ? '點擊靜音聖誕音樂' : '開啟聖誕背景音樂';
+    }
+
+    function scheduleNext() {
+        if (!isPlaying) return;
+        const song = SONGS[songIdx % SONGS.length];
+        const entry = song.notes[noteIdx];
+        if (!entry) {
+            songIdx = (songIdx + 1) % SONGS.length;
+            noteIdx = 0;
+            timerId = setTimeout(scheduleNext, 600);
+            return;
+        }
+        const [noteName, beats, bassName] = entry;
+        const beatSec = 60 / song.bpm;
+        const durSec = beats * beatSec;
+
+        if (noteName && NOTE_FREQ[noteName]) {
+            playMusicBoxNote(NOTE_FREQ[noteName], durSec, false);
+        }
+        if (bassName && NOTE_FREQ[bassName]) {
+            playMusicBoxNote(NOTE_FREQ[bassName], durSec * 1.4, true);
+        }
+
+        noteIdx++;
+        timerId = setTimeout(scheduleNext, Math.max(90, Math.round(durSec * 1000)));
+    }
+
+    function startBgm() {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+        if (isPlaying) return;
+        isPlaying = true;
+        wantAutoResume = false;
+        localStorage.setItem(STORAGE_KEY, 'on');
+        updateBgmButtonUI();
+        scheduleNext();
+    }
+
+    function stopBgm(savePref = true) {
+        isPlaying = false;
+        if (timerId) {
+            clearTimeout(timerId);
+            timerId = null;
+        }
+        if (savePref) {
+            wantAutoResume = false;
+            localStorage.setItem(STORAGE_KEY, 'off');
+        }
+        if (audioCtx && audioCtx.state === 'running') {
+            audioCtx.suspend().catch(() => {});
+        }
+        updateBgmButtonUI();
+    }
+
+    window.toggleXmasBgm = function() {
+        if (isPlaying || wantAutoResume) {
+            stopBgm(true);
+        } else {
+            startBgm();
+        }
+    };
+
+    // 預設開啟：若使用者未手動靜音，在首次互動（點擊／觸控／按鍵）時立即啟動播放（符合瀏覽器自動播放政策）
+    if (wantAutoResume) {
+        const onFirstInteract = (e) => {
+            document.removeEventListener('pointerdown', onFirstInteract, true);
+            document.removeEventListener('keydown', onFirstInteract, true);
+            if (!wantAutoResume || isPlaying) return;
+            if (e.target && e.target.closest && e.target.closest('#xmas-bgm-btn')) return;
+            startBgm();
+        };
+        document.addEventListener('pointerdown', onFirstInteract, true);
+        document.addEventListener('keydown', onFirstInteract, true);
+    }
+
+    // 切換到背景分頁或鎖定手機時自動暫停，切回前景時恢復
+    let pausedByHidden = false;
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            if (isPlaying) {
+                pausedByHidden = true;
+                stopBgm(false);
+            }
+        } else if (pausedByHidden) {
+            pausedByHidden = false;
+            startBgm();
+        }
+    });
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', updateBgmButtonUI);
+    } else {
+        updateBgmButtonUI();
+    }
+})();

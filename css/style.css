@@ -7186,6 +7186,7 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     font-weight: 700;
 }
 .pc-v2-time-pill {
+    display: none !important;
     position: absolute;
     right: 8px;
     bottom: 8px;
@@ -8208,12 +8209,72 @@ body.pc-v2-active #view-landmark .lm-cat-pill.active {
     border-color: #facc15 !important;
     color: #fffbeb !important;
 }
-body.pc-v2-active #view-landmark #landmark-list > div,
+body.pc-v2-active #view-landmark #landmark-list > .lm-status-section-header,
 body.pc-v2-active #view-landmark .lm-card,
 body.pc-v2-active #view-landmark .empty-state {
     background: #111d35 !important;
     border-color: #263f6b !important;
     color: #e2e8f0 !important;
+}
+body.pc-v2-active #view-landmark .lm-status-section-header.confirmed {
+    border-left: 5px solid #14b8a6 !important;
+    color: #99f6e4 !important;
+}
+body.pc-v2-active #view-landmark .lm-status-section-header.unconfirmed {
+    border-left: 5px solid #f97316 !important;
+    color: #fed7aa !important;
+}
+body.pc-v2-active #view-landmark .lm-status-section-header > div > span:last-child {
+    background: rgba(15, 23, 42, 0.65) !important;
+    color: #e0f2fe !important;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+}
+body.pc-v2-active #view-landmark .lm-nav-grid {
+    background: transparent !important;
+}
+body.pc-v2-active #view-landmark .lm-nav-card {
+    background: linear-gradient(180deg, rgba(24, 44, 80, 0.94) 0%, rgba(12, 24, 48, 0.98) 100%) !important;
+    border-color: #2b4573 !important;
+    color: #f1f5f9 !important;
+    box-shadow: 0 6px 18px rgba(2, 6, 23, 0.5) !important;
+}
+body.pc-v2-active #view-landmark .lm-nav-card.lm-is-confirmed {
+    border-color: #2dd4bf !important;
+    border-top: 3.5px solid #14b8a6 !important;
+}
+body.pc-v2-active #view-landmark .lm-nav-card.lm-is-unconfirmed {
+    border-color: #fb923c !important;
+    border-top: 3.5px solid #f97316 !important;
+}
+body.pc-v2-active #view-landmark .lm-nav-card.lm-dup {
+    border: 2px dashed #fb7185 !important;
+}
+body.pc-v2-active #view-landmark .lm-nav-card-header {
+    background: rgba(15, 29, 56, 0.72) !important;
+    border-bottom-color: #263f6b !important;
+}
+body.pc-v2-active #view-landmark .lm-nav-card.lm-is-confirmed .lm-nav-card-header {
+    background: linear-gradient(135deg, rgba(13, 148, 136, 0.28), rgba(15, 118, 110, 0.16)) !important;
+    border-bottom-color: rgba(45, 212, 191, 0.35) !important;
+}
+body.pc-v2-active #view-landmark .lm-nav-card.lm-is-unconfirmed .lm-nav-card-header {
+    background: linear-gradient(135deg, rgba(249, 115, 22, 0.26), rgba(234, 88, 12, 0.14)) !important;
+    border-bottom-color: rgba(251, 146, 60, 0.35) !important;
+}
+body.pc-v2-active #view-landmark .lm-nav-title {
+    color: #f8fafc !important;
+}
+body.pc-v2-active #view-landmark .lm-nav-note {
+    background: #0a1426 !important;
+    border-color: #263f6b !important;
+    color: #cbd5e1 !important;
+}
+body.pc-v2-active #view-landmark .lm-nav-note a {
+    color: #7dd3fc !important;
+}
+body.pc-v2-active #view-landmark .lm-nav-actions {
+    background: rgba(10, 20, 38, 0.55) !important;
+    border-top-color: #263f6b !important;
 }
 body.pc-v2-active #view-landmark #landmark-list button {
     background: #16284a !important;
@@ -8430,4 +8491,61 @@ body.pc-v2-active #today-notice-modal .modal-body::-webkit-scrollbar {
 body.pc-v2-active #today-notice-modal .modal-body::-webkit-scrollbar-thumb {
     background: rgba(125, 211, 252, 0.35);
     border-radius: 999px;
+}
+
+/* ===== 聖誕八音盒背景音樂開關按鈕 ===== */
+.app-header .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.xmas-bgm-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1;
+    transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+.xmas-bgm-btn:active {
+    transform: scale(0.93);
+}
+.xmas-bgm-btn.is-playing {
+    background: linear-gradient(135deg, #fef3c7, #fde68a);
+    border-color: #f59e0b;
+    color: #92400e;
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.35);
+}
+body.pc-v2-active .xmas-bgm-btn {
+    background: rgba(15, 31, 61, 0.85);
+    border: 1px solid rgba(186, 230, 253, 0.35);
+    color: #cbd5e1;
+}
+body.pc-v2-active .xmas-bgm-btn:hover {
+    border-color: rgba(250, 204, 21, 0.7);
+    color: #fef08a;
+}
+body.pc-v2-active .xmas-bgm-btn.is-playing {
+    background: linear-gradient(135deg, rgba(220, 38, 38, 0.55), rgba(21, 128, 61, 0.5));
+    border-color: #facc15;
+    color: #fef08a;
+    box-shadow: 0 0 12px rgba(250, 204, 21, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    animation: xmasBgmPulse 2.4s ease-in-out infinite;
+}
+@keyframes xmasBgmPulse {
+    0%, 100% { box-shadow: 0 0 10px rgba(250, 204, 21, 0.35); }
+    50% { box-shadow: 0 0 18px rgba(250, 204, 21, 0.7); }
 }
