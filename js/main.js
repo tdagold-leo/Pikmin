@@ -18630,7 +18630,7 @@ const pcV2State = {
     favFilter: 'fav', // 'fav' | 'collected' | 'uncollected'
     colFilter: 'all', // 'all' | 'uncollected' | 'collected' | 'fav' (跨分頁常駐收藏篩選)
     search: '',
-    time: 'all',
+    time: '7',
     sort: 'newest', // 'newest' | 'oldest' | 'region'
     layout: localStorage.getItem('pikmin_pc_v2_layout') === 'list' ? 'list' : 'grid',
     limit: 60
