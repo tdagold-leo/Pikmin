@@ -447,6 +447,10 @@
         if (!requireApproved('更改個人資料')) return;
         const name = document.getElementById('profile-name-input').value.trim();
         localStorage.setItem('pikmin_custom_name', name);
+        window._cloudMemberProfileName = name;
+        if (typeof currentAuthUser !== 'undefined' && currentAuthUser && currentAuthUser.uid) {
+            database.ref('settings/memberProfiles/' + currentAuthUser.uid).update({ profileName: name }).catch(function() {});
+        }
         const dataUrl = localStorage.getItem('pikmin_custom_avatar');
         if (name && dataUrl) {
             const safeKey = name.replace(/[.#$\[\]]/g, '_');
@@ -808,7 +812,24 @@ function syncApprovedMemberProfile(user) {
         provider: getProviderLabel(user),
         lastLoginAt: firebase.database.ServerValue.TIMESTAMP
     };
-    if (customName) payload.profileName = customName;
+    if (customName) {
+        payload.profileName = customName;
+        window._cloudMemberProfileName = customName;
+    } else {
+        // 本機尚未設定個人名稱（例如新瀏覽器/Chrome）時，自動從雲端拉回先前設定的 profileName
+        database.ref('settings/memberProfiles/' + user.uid + '/profileName').once('value').then(function(snap) {
+            var cloudName = (snap.val() || '').toString().trim();
+            if (cloudName) {
+                window._cloudMemberProfileName = cloudName;
+                try {
+                    if (!(localStorage.getItem('pikmin_custom_name') || '').trim()) {
+                        localStorage.setItem('pikmin_custom_name', cloudName);
+                        if (typeof updateProfileUI === 'function') updateProfileUI();
+                    }
+                } catch (e) {}
+            }
+        }).catch(function() {});
+    }
     database.ref('settings/memberProfiles/' + user.uid).update(payload).catch(function() {});
 }
 
@@ -5910,9 +5931,14 @@ auth.onAuthStateChanged(function(user) {
                             const custom = (localStorage.getItem('pikmin_custom_name') || '').trim();
                             if (custom) return custom;
                         } catch (e) {}
+                        if (window._cloudMemberProfileName && String(window._cloudMemberProfileName).trim()) {
+                            return String(window._cloudMemberProfileName).trim();
+                        }
                         if (typeof currentAuthUser !== 'undefined' && currentAuthUser) {
                             const dn = (currentAuthUser.displayName || '').trim();
                             if (dn) return dn;
+                            const em = (currentAuthUser.email || '').trim();
+                            if (em && em.includes('@')) return em.split('@')[0];
                         }
                         return '';
                     })();
@@ -5991,7 +6017,8 @@ auth.onAuthStateChanged(function(user) {
 
                     const chosenLabelObjs = chosenRow ? chosenRow.labels : [];
                     const cleanedBottomLabels = chosenLabelObjs.map(l => l.text);
-                    const firstPlayerIsSelf = chosenLabelObjs.length > 0 && isSelfLabel(chosenLabelObjs[0].text) && chosenLabelObjs[0].minX < imgW * 0.30;
+                    const rawLinesSelfFallback = !chosenLabelObjs.length && /向好友求救/.test(fullRawText) && fullRawText.split('\n').some(ln => isSelfLabel(ln));
+                    const firstPlayerIsSelf = rawLinesSelfFallback || (chosenLabelObjs.length > 0 && isSelfLabel(chosenLabelObjs[0].text) && chosenLabelObjs[0].minX < imgW * 0.35);
 
                     const matchedRosterPlayers = [];
                     const matchedLowerSet = new Set();
