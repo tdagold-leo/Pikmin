@@ -55,10 +55,16 @@
                         }
                     }
 
-                    // 如果用戶正在編輯，則不強制更新（避免資料遺失）
+                    // 如果用戶正在編輯，或手動新增中已填寫名稱，則不強制更新（避免資料遺失）
                     const editModal = document.getElementById('time-modal');
-                    if (editModal && editModal.style.display === 'flex') {
-                        console.log('用戶正在編輯中，稍後更新');
+                    const addModalEl = document.getElementById('add-modal');
+                    const addNameFilled = !!(document.getElementById('name') && document.getElementById('name').value.trim());
+                    const isShortcutFresh = Boolean(window._pendingShortcutCoords && !addNameFilled);
+                    if (!isManual && !isShortcutFresh && (
+                        (editModal && editModal.style.display === 'flex') ||
+                        (addModalEl && addModalEl.style.display === 'flex' && addNameFilled)
+                    )) {
+                        console.log('用戶正在編輯/填寫中，稍後更新');
                         return;
                     }
 
@@ -80,7 +86,11 @@
                     document.body.appendChild(toast);
 
                     setTimeout(() => {
-                        window.location.replace(window.location.origin + window.location.pathname + '?v=' + encodeURIComponent(match[1]) + '&_t=' + Date.now());
+                        let nextUrl = window.location.origin + window.location.pathname + '?v=' + encodeURIComponent(match[1]) + '&_t=' + Date.now();
+                        if (window._pendingShortcutCoords && !(document.getElementById('name') && document.getElementById('name').value.trim())) {
+                            nextUrl += '&action=add&coords=' + encodeURIComponent(window._pendingShortcutCoords);
+                        }
+                        window.location.replace(nextUrl);
                     }, 600);
                 } else if (isManual) {
                     alert('✅ 當前已是最新版本 (v' + CURRENT_APP_VERSION + ')！');
@@ -7222,6 +7232,7 @@ auth.onAuthStateChanged(function(user) {
             if (actionParam === 'add' || rawCoordsParam) {
                 const extracted = extractCoordsFromAnyText(rawCoordsParam);
                 const prefillVal = extracted || rawCoordsParam;
+                window._pendingShortcutCoords = prefillVal;
                 switchTab('mushroom');
                 // 清除網址參數，避免重新整理重複觸發
                 if (window.history && window.history.replaceState) {
