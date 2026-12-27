@@ -40,7 +40,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 
     <!-- OpenCC-js 與 MarkerClusterer 已改為背景延後／按需載入，不阻塞首屏渲染 -->
-    <link rel="stylesheet" href="css/style.css?v=202612261711">
+    <link rel="stylesheet" href="css/style.css?v=202612272259">
 </head>
 <body>
 
@@ -419,17 +419,20 @@
                     <div id="lm-status-filter-bar" class="lm-status-filter-bar"></div>
                 </div>
 
-                <details id="lm-cat-collapse" class="lm-cat-collapse" ontoggle="this.querySelector('.lm-cat-chevron').textContent = this.open ? '收合 ▴' : '展開 ▾';">
+                <div id="lm-cat-selected-bar" class="lm-cat-selected-bar" style="display:none;"></div>
+
+                <details id="lm-cat-collapse" class="lm-cat-collapse" open ontoggle="this.querySelector('.lm-cat-chevron').textContent = this.open ? '收合 ▴' : '展開 ▾';">
                     <summary class="lm-cat-summary">
-                        <span>🌱 飾品苗分類矩陣（支援複選）</span>
-                        <span class="lm-cat-chevron">展開 ▾</span>
+                        <span id="lm-cat-summary-title">🌱 飾品苗分類矩陣（支援複選）</span>
+                        <span class="lm-cat-chevron">收合 ▴</span>
                     </summary>
-                    <div style="display:flex; flex-direction:column; gap:9px; margin-top:10px;">
-                        <div class="lm-cat-header">
-                            <span style="font-size:11.5px; color:#64748b; font-weight:700;">可複選篩選飾品種類</span>
+                    <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                        <div class="lm-cat-toolbar">
+                            <input type="text" id="lm-cat-search" class="lm-cream-input lm-cat-search-input" oninput="onLmCatSearchInput(this.value)" placeholder="🔎 快速找分類（如：餐、店、車站）...">
                             <div class="lm-cat-actions" id="lm-cat-actions"></div>
                         </div>
-                        <div id="lm-category-pills" class="lm-category-grid"></div>
+                        <div id="lm-cat-theme-tabs" class="lm-cat-theme-tabs" style="display:none;"></div>
+                        <div id="lm-category-pills" class="lm-category-wrap"></div>
                     </div>
                 </details>
             </div>
@@ -2475,8 +2478,8 @@
     </div>
 
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script>const APP_VERSION = "2026.12.26.1719";</script>
-    <script defer src="js/main.js?v=202612261719"></script>
+    <script>const APP_VERSION = "2026.12.27.2259";</script>
+    <script defer src="js/main.js?v=202612272259"></script>
     <script defer src="js/autofill.js?v=202612101830"></script>
 </body>
 </html>

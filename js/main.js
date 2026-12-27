@@ -2591,6 +2591,25 @@ auth.onAuthStateChanged(function(user) {
                             const countryCode = (addr['ISO3166-2-lvl4'] || addr.country_code || '').toUpperCase();
                             const isTW = countryCode.startsWith('TW');
                             const isJPKR = countryCode.startsWith('JP') || countryCode.startsWith('KR');
+
+                            // Nominatim 對東京都 23 區等地區可能缺漏 province/state，以 ISO3166-2-lvl4 補齊一級行政區
+                            const JPKR_ISO_SUBDIV = {
+                                'JP-01': '北海道', 'JP-02': '青森縣', 'JP-03': '岩手縣', 'JP-04': '宮城縣', 'JP-05': '秋田縣',
+                                'JP-06': '山形縣', 'JP-07': '福島縣', 'JP-08': '茨城縣', 'JP-09': '栃木縣', 'JP-10': '群馬縣',
+                                'JP-11': '埼玉縣', 'JP-12': '千葉縣', 'JP-13': '東京都', 'JP-14': '神奈川縣', 'JP-15': '新潟縣',
+                                'JP-16': '富山縣', 'JP-17': '石川縣', 'JP-18': '福井縣', 'JP-19': '山梨縣', 'JP-20': '長野縣',
+                                'JP-21': '岐阜縣', 'JP-22': '靜岡縣', 'JP-23': '愛知縣', 'JP-24': '三重縣', 'JP-25': '滋賀縣',
+                                'JP-26': '京都府', 'JP-27': '大阪府', 'JP-28': '兵庫縣', 'JP-29': '奈良縣', 'JP-30': '和歌山縣',
+                                'JP-31': '鳥取縣', 'JP-32': '島根縣', 'JP-33': '岡山縣', 'JP-34': '廣島縣', 'JP-35': '山口縣',
+                                'JP-36': '德島縣', 'JP-37': '香川縣', 'JP-38': '愛媛縣', 'JP-39': '高知縣', 'JP-40': '福岡縣',
+                                'JP-41': '佐賀縣', 'JP-42': '長崎縣', 'JP-43': '熊本縣', 'JP-44': '大分縣', 'JP-45': '宮崎縣',
+                                'JP-46': '鹿兒島縣', 'JP-47': '沖繩縣',
+                                'KR-11': '首爾特別市', 'KR-26': '釜山廣域市', 'KR-27': '大邱廣域市', 'KR-28': '仁川廣域市',
+                                'KR-29': '光州廣域市', 'KR-30': '大田廣域市', 'KR-31': '蔚山廣域市', 'KR-50': '世宗特別自治市',
+                                'KR-41': '京畿道', 'KR-42': '江原特別自治道', 'KR-43': '忠清北道', 'KR-44': '忠清南道',
+                                'KR-45': '全北特別自治道', 'KR-46': '全羅南道', 'KR-47': '慶尚北道', 'KR-48': '慶尚南道', 'KR-49': '濟州特別自治道'
+                            };
+                            const jpkrSubdiv = isJPKR ? (addr.province || addr.state || JPKR_ISO_SUBDIV[countryCode] || '') : '';
                             
                             let cityLevel = '';
                             let districtLevel = '';
@@ -2601,10 +2620,11 @@ auth.onAuthStateChanged(function(user) {
                                 districtLevel = cityLevel
                                     ? (addr.town || addr.city_district || addr.district || addr.suburb || '')
                                     : (addr.town || addr.district || '');
-                            } else if (isJPKR && (addr.province || addr.state)) {
-                                // 日/韓: province(道/都/府/縣) > city(市/郡/區)
-                                cityLevel = addr.province || addr.state || '';
-                                districtLevel = addr.city || addr.county || addr.town || '';
+                            } else if (isJPKR && jpkrSubdiv) {
+                                // 日/韓: province(道/都/府/縣，缺漏時以 ISO 代碼補齊) > city(市/郡/區)
+                                cityLevel = jpkrSubdiv;
+                                districtLevel = [addr.city, addr.county, addr.town, addr.city_district, addr.borough, addr.district]
+                                    .find(v => v && v !== cityLevel) || '';
                             } else {
                                 // 歐美及其他國家：優先取市/城市名（如羅馬、巴黎），再退回省/州/大區
                                 cityLevel = addr.city || addr.town || addr.municipality || addr.village || addr.county || addr.state || addr.province || '';
@@ -2620,7 +2640,7 @@ auth.onAuthStateChanged(function(user) {
                                 countryName: addr.country,
                                 city: translatedCity || cityLevel,
                                 district: translatedDistrict || districtLevel,
-                                principalSubdivision: addr.state || addr.province || ''
+                                principalSubdivision: addr.state || addr.province || jpkrSubdiv || ''
                             };
                         }
                     }
@@ -4196,15 +4216,25 @@ auth.onAuthStateChanged(function(user) {
         return R * c;
     }
 
-    // ===== 純點種類標準定義（原創5大色系方卡圖示 + 完整別名相容） =====
-    // 色系：nature(自然翠綠)、food(美食暖橘)、shop(購物粉紫)、transit(交通天藍)、culture(文化靛藍)
+    // ===== 純點種類標準定義（6大主題色系方卡圖示 + 完整別名相容） =====
+    // 色系：food(餐飲美食)、shop(購物生活)、transit(交通地點)、nature(自然戶外)、culture(文化休閒)、special(特殊／天氣)
     const LM_THEME_PALETTES = {
-        nature:  { bg: '#dcfce7', border: '#86efac' },
-        food:    { bg: '#ffedd5', border: '#fdba74' },
-        shop:    { bg: '#fae8ff', border: '#f0abfc' },
-        transit: { bg: '#e0f2fe', border: '#7dd3fc' },
-        culture: { bg: '#e0e7ff', border: '#a5b4fc' }
+        food:    { bg: '#ffedd5', border: '#fdba74', accent: '#f97316', darkBg: 'rgba(249, 115, 22, 0.22)', darkBorder: 'rgba(251, 146, 60, 0.45)' },
+        shop:    { bg: '#fae8ff', border: '#f0abfc', accent: '#d946ef', darkBg: 'rgba(217, 70, 239, 0.20)', darkBorder: 'rgba(232, 121, 249, 0.45)' },
+        transit: { bg: '#e0f2fe', border: '#7dd3fc', accent: '#0ea5e9', darkBg: 'rgba(14, 165, 233, 0.22)', darkBorder: 'rgba(56, 189, 248, 0.45)' },
+        nature:  { bg: '#dcfce7', border: '#86efac', accent: '#10b981', darkBg: 'rgba(16, 185, 129, 0.22)', darkBorder: 'rgba(52, 211, 153, 0.45)' },
+        culture: { bg: '#e0e7ff', border: '#a5b4fc', accent: '#6366f1', darkBg: 'rgba(99, 102, 241, 0.24)', darkBorder: 'rgba(129, 140, 248, 0.48)' },
+        special: { bg: '#fef3c7', border: '#fcd34d', accent: '#f59e0b', darkBg: 'rgba(245, 158, 11, 0.22)', darkBorder: 'rgba(251, 191, 36, 0.45)' }
     };
+
+    const LM_THEME_GROUPS = [
+        { key: 'food',    title: '🍽️ 餐飲美食', shortTitle: '🍽️ 餐飲' },
+        { key: 'shop',    title: '🛍️ 購物生活', shortTitle: '🛍️ 購物' },
+        { key: 'transit', title: '🚆 交通地點', shortTitle: '🚆 交通' },
+        { key: 'nature',  title: '🌳 自然戶外', shortTitle: '🌳 自然' },
+        { key: 'culture', title: '🏛️ 文化休閒', shortTitle: '🏛️ 文化' },
+        { key: 'special', title: '✨ 特殊／天氣', shortTitle: '✨ 特殊' }
+    ];
 
     const LM_STANDARD_CATEGORIES = [
         { label: '大學&學院',       icon: '🏛️', theme: 'culture', aliases: ['大學&學院', '大學＆學院', '大學', '學院', '大學和學院'] },
@@ -4213,13 +4243,13 @@ auth.onAuthStateChanged(function(user) {
         { label: '公車站',          icon: '🚏', theme: 'transit', aliases: ['公車站', '公車站牌', '巴士站', '公車'] },
         { label: '公園',            icon: '🍀', theme: 'nature',  aliases: ['公園', '公園綠地'] },
         { label: '化妝品',          icon: '💅', theme: 'shop',    aliases: ['化妝品', '美妝百貨', '化妝品商店', '美妝', '美妝店', '化妝品店'] },
-        { label: '文具店',          icon: '📐', theme: 'culture', aliases: ['文具店', '文具書坊', '文具'] },
+        { label: '文具店',          icon: '📐', theme: 'shop',    aliases: ['文具店', '文具書坊', '文具'] },
         { label: '水邊',            icon: '💧', theme: 'nature',  aliases: ['水邊', '親水水岸', '河邊', '湖邊', '運河', '水岸'] },
         { label: '主題樂園',        icon: '🎠', theme: 'culture', aliases: ['主題樂園', '遊樂園區', '遊樂園'] },
-        { label: '自助洗衣店&乾洗', icon: '🫧', theme: 'shop',    aliases: ['自助洗衣店&乾洗', '自助洗衣店&乾洗店', '自助洗衣店＆乾洗店', '洗衣＆乾洗', '自助洗衣店和乾洗店', '自助洗衣店', '洗衣店', '乾洗', '乾洗店'] },
+        { label: '自助洗衣店&乾洗', icon: '👕', theme: 'shop',    aliases: ['自助洗衣店&乾洗', '自助洗衣店&乾洗店', '自助洗衣店＆乾洗店', '洗衣＆乾洗', '自助洗衣店和乾洗店', '自助洗衣店', '洗衣店', '乾洗', '乾洗店'] },
         { label: '車站',            icon: '🚆', theme: 'transit', aliases: ['車站', '鐵道車站', '火車站', '捷運站', '地鐵站', '電車站'] },
         { label: '咖哩',            icon: '🥘', theme: 'food',    aliases: ['咖哩', '濃香咖哩', '咖哩店', '咖哩餐廳'] },
-        { label: '咖啡杯',          icon: '🧋', theme: 'food',    aliases: ['咖啡杯', '咖啡茶飲', '咖啡廳', '咖啡店', '咖啡'] },
+        { label: '咖啡杯',          icon: '☕', theme: 'food',    aliases: ['咖啡杯', '咖啡茶飲', '咖啡廳', '咖啡店', '咖啡'] },
         { label: '拉麵店',          icon: '🍥', theme: 'food',    aliases: ['拉麵店', '日式拉麵', '拉麵'] },
         { label: '服裝店',          icon: '🧥', theme: 'shop',    aliases: ['服裝店', '時尚服飾', '服飾店'] },
         { label: '便利店',          icon: '🏪', theme: 'shop',    aliases: ['便利店', '超商便利店', '便利商店', '超商'] },
@@ -4230,11 +4260,11 @@ auth.onAuthStateChanged(function(user) {
         { label: '動物園',          icon: '🦁', theme: 'nature',  aliases: ['動物園', '生態動物園'] },
         { label: '甜點店',          icon: '🧁', theme: 'food',    aliases: ['甜點店', '法式甜點', '馬卡龍', '甜甜圈', '蛋糕店', '甜點'] },
         { label: '森林',            icon: '🌿', theme: 'nature',  aliases: ['森林', '森林步道'] },
-        { label: '超市',            icon: '🧺', theme: 'shop',    aliases: ['超市', '生鮮超市', '超級市場'] },
+        { label: '超市',            icon: '🛒', theme: 'shop',    aliases: ['超市', '生鮮超市', '超級市場'] },
         { label: '郵局',            icon: '✉️', theme: 'transit', aliases: ['郵局', '郵政局所'] },
         { label: '飯店',            icon: '🛎️', theme: 'transit', aliases: ['飯店', '渡假飯店', '旅館', '酒店'] },
         { label: '義式餐廳',        icon: '🍕', theme: 'food',    aliases: ['義式餐廳', '義式披薩', '披薩', '義大利麵', '義式料理'] },
-        { label: '路邊',            icon: '🪧', theme: 'transit', aliases: ['路邊', '街角路邊'] },
+        { label: '路邊',            icon: '🛣️', theme: 'special', aliases: ['路邊', '街角路邊'] },
         { label: '電影院',          icon: '🍿', theme: 'culture', aliases: ['電影院', '影城戲院', '戲院'] },
         { label: '電器行',          icon: '🔋', theme: 'shop',    aliases: ['電器行', '3C電器行', '電池', '電器店'] },
         { label: '圖書館',          icon: '📖', theme: 'culture', aliases: ['圖書館', '圖書閱覽館', '書店'] },
@@ -4248,13 +4278,15 @@ auth.onAuthStateChanged(function(user) {
         { label: '藥局',            icon: '🩺', theme: 'shop',    aliases: ['藥局', '健保藥局', '藥妝店'] },
         { label: '麵包店',          icon: '🥖', theme: 'food',    aliases: ['麵包店', '烘焙麵包坊', '烘焙坊'] },
         { label: '體育館',          icon: '🏅', theme: 'culture', aliases: ['體育館', '運動體育館', '體育場', '運動場'] },
-        { label: '下雪',            icon: '☃️', theme: 'nature',  aliases: ['下雪', '降雪限定', '雪', '雪天'] }
+        { label: '下雪',            icon: '☃️', theme: 'special', aliases: ['下雪', '降雪限定', '雪', '雪天'] },
+        { label: '運勢',            icon: '🎴', theme: 'special', aliases: ['運勢', '御神籤', '抽籤'] }
     ];
 
     const LM_EXTRA_ICONS = {
         '下雪': '☃️',
         '雨天': '☔',
         '下雨': '☔',
+        '運勢': '🎴',
         '植物園': '🪴',
         '博物館': '🏺',
         '展覽': '🎭',
@@ -4264,6 +4296,10 @@ auth.onAuthStateChanged(function(user) {
     let selectedLmTypes = new Set();
     let lmConfirmFilter = 'all'; // 'all' | 'confirmed' | 'unconfirmed'
     let lmShowOnlyAvailable = false;
+    let lmCatSortMode = 'group'; // 'group' | 'count'
+    let lmCatSearchText = '';
+    let lmShowEmptyCats = false;
+    let lmActiveThemeTab = null; // null = 自動依裝置決定(手機預設首個主題、電腦預設 all)
     let lmForceShowAllCards = false;
     let currentFilteredLandmarks = [];
 
@@ -4332,6 +4368,33 @@ auth.onAuthStateChanged(function(user) {
     window.toggleLmShowOnlyAvailable = function() {
         lmShowOnlyAvailable = !lmShowOnlyAvailable;
         renderLandmarks();
+    };
+
+    window.setLmCatSortMode = function(mode) {
+        lmCatSortMode = mode === 'count' ? 'count' : 'group';
+        renderLandmarks();
+    };
+
+    window.onLmCatSearchInput = function(val) {
+        lmCatSearchText = (val || '').trim();
+        renderLandmarks();
+    };
+
+    window.toggleLmShowEmptyCats = function() {
+        lmShowEmptyCats = !lmShowEmptyCats;
+        renderLandmarks();
+    };
+
+    window.setLmActiveThemeTab = function(key) {
+        lmActiveThemeTab = key || 'all';
+        renderLandmarks();
+    };
+
+    window.collapseLmMatrixAndScroll = function() {
+        const det = document.getElementById('lm-cat-collapse');
+        if (det && det.open) det.open = false;
+        const listEl = document.getElementById('landmark-list');
+        if (listEl) listEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
     window.toggleLmForceShowAll = function(val) {
@@ -4486,27 +4549,63 @@ auth.onAuthStateChanged(function(user) {
             if (cnt > 0) availableCatCount++;
         });
 
-        // 渲染純點種類右上角操作按鈕
+        // 更新分類矩陣收合標題（顯示已選項目數）
+        const summaryTitleEl = document.getElementById('lm-cat-summary-title');
+        if (summaryTitleEl) {
+            summaryTitleEl.textContent = selectedLmTypes.size > 0
+                ? `🌱 飾品苗分類矩陣（已選 ${selectedLmTypes.size} 項）`
+                : '🌱 飾品苗分類矩陣（支援複選）';
+        }
+
+        // 渲染純點種類右上角操作按鈕（主題分組 / 熱門筆數 切換）
         if (actionsContainer) {
             const btns = [];
-            if (selectedLmTypes.size > 0) {
-                btns.push(`<button type="button" class="lm-cat-action-btn clear" onclick="clearLmCategoryFilter()">✕ 清除已選 (${selectedLmTypes.size})</button>`);
-            }
-            btns.push(`<button type="button" class="lm-cat-action-btn" onclick="toggleLmShowOnlyAvailable()">${lmShowOnlyAvailable ? '👁️ 顯示全部種類 (' + allCategories.length + ')' : '🔍 只看有資料種類 (' + availableCatCount + ')'}</button>`);
+            btns.push(`<button type="button" class="lm-cat-action-btn${lmCatSortMode === 'group' ? ' is-active' : ''}" onclick="setLmCatSortMode('group')" title="依 6 大主題分區顯示">📂 主題分組</button>`);
+            btns.push(`<button type="button" class="lm-cat-action-btn${lmCatSortMode === 'count' ? ' is-active' : ''}" onclick="setLmCatSortMode('count')" title="依資料筆數由多到少排序">🔥 熱門筆數</button>`);
             actionsContainer.innerHTML = btns.join('');
         }
 
-        // 渲染純點種類膠囊按鈕網格（做法B：有資料的分類排前面，0筆的分類變暗並排在最後）
+        // 渲染已選中分類摘要列（位於收合區外部，收合時也能一眼看到與取消）
+        const selectedBarEl = document.getElementById('lm-cat-selected-bar');
+        if (selectedBarEl) {
+            if (selectedLmTypes.size > 0) {
+                selectedBarEl.style.display = 'flex';
+                const chipsHtml = [...selectedLmTypes].map(label => {
+                    const catObj = allCategories.find(c => c.label === label);
+                    const icon = catObj ? catObj.icon : getLmCategoryIcon(label);
+                    const safeLabel = escapeHtml(label).replace(/'/g, "\\'");
+                    return `<button type="button" class="lm-selected-chip" onclick="toggleLmCategoryFilter('${safeLabel}')" title="點擊取消選取">${icon} ${escapeHtml(label)} <span class="lm-selected-x">×</span></button>`;
+                }).join('');
+                selectedBarEl.innerHTML = `
+                    <span class="lm-selected-label">已選 (${selectedLmTypes.size})：</span>
+                    ${chipsHtml}
+                    <div class="lm-selected-actions">
+                        <button type="button" class="lm-cat-action-btn is-active" onclick="collapseLmMatrixAndScroll()" title="收合分類並捲動到純點卡片">↓ 看結果</button>
+                        <button type="button" class="lm-cat-action-btn clear" onclick="clearLmCategoryFilter()">✕ 清空</button>
+                    </div>
+                `;
+            } else {
+                selectedBarEl.style.display = 'none';
+                selectedBarEl.innerHTML = '';
+            }
+        }
+
+        // 渲染純點種類膠囊按鈕（支援關鍵字過濾、主題頁籤 / 主題分組 / 熱門筆數排序、0 筆分類收合）
+        const themeTabsEl = document.getElementById('lm-cat-theme-tabs');
         if (pillsContainer) {
-            const baseCategories = lmShowOnlyAvailable
-                ? allCategories.filter(cat => (catCounts.get(cat.label) || 0) > 0 || selectedLmTypes.has(cat.label))
-                : allCategories;
+            const catQuery = lmCatSearchText.toLowerCase();
+            const matchesCatQuery = (cat) => {
+                if (!catQuery) return true;
+                if ((cat.label || '').toLowerCase().includes(catQuery)) return true;
+                if (cat.aliases && cat.aliases.some(a => a.toLowerCase().includes(catQuery))) return true;
+                return false;
+            };
 
-            const withData = baseCategories.filter(cat => (catCounts.get(cat.label) || 0) > 0);
-            const withoutData = baseCategories.filter(cat => (catCounts.get(cat.label) || 0) === 0);
-            const displayCategories = [...withData, ...withoutData];
+            const filteredCats = allCategories.filter(matchesCatQuery);
+            const hasSelection = selectedLmTypes.size > 0;
+            pillsContainer.classList.toggle('has-selection', hasSelection);
 
-            pillsContainer.innerHTML = displayCategories.map(cat => {
+            const renderPill = (cat) => {
                 const isActive = selectedLmTypes.has(cat.label);
                 const cnt = catCounts.get(cat.label) || 0;
                 const isEmptyCat = cnt === 0 && !isActive;
@@ -4514,13 +4613,101 @@ auth.onAuthStateChanged(function(user) {
                     ? `<span class="lm-pill-count">${cnt}</span>`
                     : `<span class="lm-pill-count zero">0</span>`;
                 const safeLabel = escapeHtml(cat.label).replace(/'/g, "\\'");
-                const pal = LM_THEME_PALETTES[cat.theme] || { bg: '#f1f5f9', border: '#e2e8f0' };
-                return `<button type="button" class="lm-cat-pill${isActive ? ' active' : ''}${isEmptyCat ? ' lm-empty-cat' : ''}" style="--chip-bg:${pal.bg}; --chip-border:${pal.border};" onclick="toggleLmCategoryFilter('${safeLabel}')" title="${escapeHtml(cat.label)} (${cnt} 筆)">
+                const pal = LM_THEME_PALETTES[cat.theme] || LM_THEME_PALETTES.special;
+                return `<button type="button" class="lm-cat-pill${isActive ? ' active' : ''}${isEmptyCat ? ' lm-empty-cat' : ''}" style="--chip-bg:${pal.bg}; --chip-border:${pal.border}; --chip-accent:${pal.accent}; --chip-dark-bg:${pal.darkBg}; --chip-dark-border:${pal.darkBorder};" onclick="toggleLmCategoryFilter('${safeLabel}')" title="${escapeHtml(cat.label)} (${cnt} 筆)">
                     <span class="lm-chip-icon">${cat.icon}</span>
                     <span class="lm-chip-label">${escapeHtml(cat.label)}</span>
                     ${countBadge}
                 </button>`;
-            }).join('');
+            };
+
+            const activeOrWithData = filteredCats.filter(cat => (catCounts.get(cat.label) || 0) > 0 || selectedLmTypes.has(cat.label));
+            const emptyCats = filteredCats.filter(cat => (catCounts.get(cat.label) || 0) === 0 && !selectedLmTypes.has(cat.label));
+
+            // 計算有資料的主題清單，供主題頁籤使用
+            const availableGroups = LM_THEME_GROUPS.filter(grp =>
+                activeOrWithData.some(cat => (cat.theme || 'special') === grp.key)
+            );
+            const isMobileView = typeof window !== 'undefined' && window.innerWidth <= 640;
+            if (lmActiveThemeTab === null) {
+                lmActiveThemeTab = (isMobileView && availableGroups.length > 0) ? availableGroups[0].key : 'all';
+            }
+            if (lmActiveThemeTab !== 'all' && !availableGroups.some(g => g.key === lmActiveThemeTab)) {
+                lmActiveThemeTab = availableGroups.length > 0 ? availableGroups[0].key : 'all';
+            }
+
+            // 渲染橫向滑動主題頁籤（主題分組模式且未輸入分類搜尋時顯示）
+            if (themeTabsEl) {
+                if (lmCatSortMode === 'group' && !catQuery && availableGroups.length > 1) {
+                    themeTabsEl.style.display = 'flex';
+                    const tabBtns = [];
+                    tabBtns.push(`<button type="button" class="lm-theme-tab${lmActiveThemeTab === 'all' ? ' is-active' : ''}" onclick="setLmActiveThemeTab('all')">全部 (${activeOrWithData.length})</button>`);
+                    availableGroups.forEach(grp => {
+                        const grpCats = activeOrWithData.filter(cat => (cat.theme || 'special') === grp.key);
+                        const selInGrp = grpCats.filter(cat => selectedLmTypes.has(cat.label)).length;
+                        const pal = LM_THEME_PALETTES[grp.key] || LM_THEME_PALETTES.special;
+                        const selDot = selInGrp > 0 ? `<span class="lm-theme-tab-sel">${selInGrp}</span>` : '';
+                        tabBtns.push(`<button type="button" class="lm-theme-tab${lmActiveThemeTab === grp.key ? ' is-active' : ''}" style="--tab-accent:${pal.accent};" onclick="setLmActiveThemeTab('${grp.key}')">${grp.shortTitle} <span class="lm-theme-tab-cnt">${grpCats.length}</span>${selDot}</button>`);
+                    });
+                    themeTabsEl.innerHTML = tabBtns.join('');
+                } else {
+                    themeTabsEl.style.display = 'none';
+                    themeTabsEl.innerHTML = '';
+                }
+            }
+
+            if (filteredCats.length === 0) {
+                pillsContainer.innerHTML = `<div class="lm-cat-no-match">找不到符合「${escapeHtml(lmCatSearchText)}」的飾品苗分類</div>`;
+            } else {
+                let htmlParts = [];
+                if (lmCatSortMode === 'count') {
+                    // 熱門筆數模式：依筆數由多到少平鋪
+                    const sorted = [...activeOrWithData].sort((a, b) => {
+                        const diff = (catCounts.get(b.label) || 0) - (catCounts.get(a.label) || 0);
+                        return diff !== 0 ? diff : a.label.localeCompare(b.label, 'zh-Hant');
+                    });
+                    if (sorted.length > 0) {
+                        htmlParts.push(`<div class="lm-category-grid">${sorted.map(renderPill).join('')}</div>`);
+                    }
+                } else {
+                    // 主題分組模式：若選擇單一主題頁籤則僅展開該主題，否則依 6 大主題分區
+                    const groupsToRender = (!catQuery && lmActiveThemeTab !== 'all')
+                        ? availableGroups.filter(g => g.key === lmActiveThemeTab)
+                        : LM_THEME_GROUPS;
+                    groupsToRender.forEach(grp => {
+                        const grpCats = activeOrWithData
+                            .filter(cat => (cat.theme || 'special') === grp.key)
+                            .sort((a, b) => (catCounts.get(b.label) || 0) - (catCounts.get(a.label) || 0));
+                        if (grpCats.length === 0) return;
+                        const grpTotal = grpCats.reduce((sum, c) => sum + (catCounts.get(c.label) || 0), 0);
+                        const pal = LM_THEME_PALETTES[grp.key] || LM_THEME_PALETTES.special;
+                        htmlParts.push(`
+                            <div class="lm-cat-group" style="--grp-accent:${pal.accent};">
+                                <div class="lm-cat-group-header">
+                                    <span class="lm-cat-group-title">${grp.title}</span>
+                                    <span class="lm-cat-group-meta">${grpCats.length} 類 · ${grpTotal} 筆</span>
+                                </div>
+                                <div class="lm-category-grid">${grpCats.map(renderPill).join('')}</div>
+                            </div>
+                        `);
+                    });
+                }
+
+                // 0 筆分類收合區塊（搜尋分類時自動展開）
+                if (emptyCats.length > 0) {
+                    const showEmpty = lmShowEmptyCats || Boolean(catQuery);
+                    htmlParts.push(`
+                        <div class="lm-cat-empty-section">
+                            <button type="button" class="lm-cat-empty-toggle" onclick="toggleLmShowEmptyCats()">
+                                <span>${showEmpty ? '▾ 隱藏' : '▸ 顯示'}尚無資料的分類 (${emptyCats.length})</span>
+                            </button>
+                            ${showEmpty ? `<div class="lm-category-grid" style="margin-top:8px;">${emptyCats.map(renderPill).join('')}</div>` : ''}
+                        </div>
+                    `);
+                }
+
+                pillsContainer.innerHTML = htmlParts.join('');
+            }
         }
 
         // 5. 依選取的純點種類（可多選）過濾
@@ -4634,8 +4821,11 @@ auth.onAuthStateChanged(function(user) {
             if (emptyEl) emptyEl.style.display = 'none';
             container.innerHTML = `
                 <div class="lm-idle-hint">
-                    <div>👆 請點選上方任一「純點種類」、「確認狀態」或選擇「國家 / 縣市」以展開對應純點卡片</div>
-                    <button type="button" class="lm-cat-action-btn" onclick="toggleLmForceShowAll(true)" style="padding:5px 14px; font-size:12px;">👀 直接展開全部純點 (${landmarkList.length} 筆)</button>
+                    <div>👆 請直接點選上方想要的「飾品苗種類」，或挑選「國家 / 縣市」開始篩選</div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+                        <button type="button" class="lm-cat-action-btn is-active" onclick="setLmConfirmFilter('confirmed')" style="padding:6px 14px; font-size:12px;">✅ 先看已確認純點 (${confirmedTotalInPool} 筆)</button>
+                        <button type="button" class="lm-cat-action-btn" onclick="toggleLmForceShowAll(true)" style="padding:6px 14px; font-size:12px;">👀 展開全部純點 (${landmarkList.length} 筆)</button>
+                    </div>
                 </div>
             `;
             return;
