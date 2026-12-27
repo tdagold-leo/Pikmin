@@ -5903,10 +5903,25 @@ auth.onAuthStateChanged(function(user) {
                     const freeSlotMatch = fullRawText.match(/還有\s*(\d+)\s*個免費參加名額/);
                     const participantFracMatch = fullRawText.match(/(?:^|[^\d\/])([1-5])\s*\/\s*5(?!\d)/);
 
-                    // 解析截圖底部玩家頭像名稱（位於圖片最下方 Y >= 86% 區域）
+                    // 解析截圖中 5 格參戰玩家頭像名稱（未參加時在 Y ≈ 92~98%，已參加時在 Y ≈ 83~89% 且位於「前往這裡／向好友求救」上方）
                     const rosterNames = (typeof getRosterPlayerNames === 'function') ? getRosterPlayerNames() : [];
+                    const uploaderName = (() => {
+                        try {
+                            const custom = (localStorage.getItem('pikmin_custom_name') || '').trim();
+                            if (custom) return custom;
+                        } catch (e) {}
+                        if (typeof currentAuthUser !== 'undefined' && currentAuthUser) {
+                            const dn = (currentAuthUser.displayName || '').trim();
+                            if (dn) return dn;
+                        }
+                        return '';
+                    })();
+                    const isSelfLabel = (txt) => /^(你|您|you|あなた)$/i.test((txt || '').trim());
+
                     const bottomTokens = [];
-                    const bottomIgnoreRe = /^(前往這裡|前往|參加|大聲公|呼叫|取消|免費|剩餘|剩下|巨菇|蘑菇|活動|獎勵|<|>|‹|›|\d+[:：]\d+|\d+%?)$/;
+                    let goHereY = null;
+                    let helpBtnY = null;
+                    const bottomIgnoreRe = /^(前往這裡|前往|這裡|參加|大聲公|呼叫|取消|免費|剩餘|剩下|巨菇|蘑菇|活動|獎勵|向好友求救|向|好友|求救|神秘箱|特殊活動|進行中|<|>|‹|›|\d+[:：]\d+|\d+%?)$/;
                     if (data.responses[0].textAnnotations && data.responses[0].textAnnotations.length > 1) {
                         for (let bi = 1; bi < data.responses[0].textAnnotations.length; bi++) {
                             const ann = data.responses[0].textAnnotations[bi];
@@ -5918,31 +5933,76 @@ auth.onAuthStateChanged(function(user) {
                             const maxY = Math.max(...v.map(pt => pt.y || 0));
                             const cY = (minY + maxY) / 2;
                             const desc = (ann.description || '').trim();
-                            if (!desc || cY < imgH * 0.87 || cY > imgH * 0.99) continue;
+                            if (!desc || cY < imgH * 0.80 || cY > imgH * 0.99) continue;
+                            if (/前往/.test(desc)) { goHereY = goHereY == null ? cY : Math.min(goHereY, cY); continue; }
+                            if (/求救|好友/.test(desc)) { helpBtnY = helpBtnY == null ? cY : Math.min(helpBtnY, cY); continue; }
                             if (bottomIgnoreRe.test(desc) || /^[\W_]+$/.test(desc)) continue;
                             bottomTokens.push({ text: desc, minX, maxX, cX: (minX + maxX) / 2, cY });
                         }
                     }
-                    // 依 X 軸分組為底部各玩家的名稱標籤（單一頭像寬度約佔畫面 15~18%）
-                    bottomTokens.sort((a, b) => a.minX - b.minX);
-                    const bottomNameGroups = [];
+
+                    // 先依 Y 軸分列（同列 Y 誤差 <= 圖片高度 2.8%），排除大聲公／底部按鈕雜訊列
+                    bottomTokens.sort((a, b) => a.cY - b.cY || a.minX - b.minX);
+                    const yRows = [];
                     for (const tk of bottomTokens) {
-                        const prev = bottomNameGroups[bottomNameGroups.length - 1];
-                        if (prev && (tk.minX - prev.maxX) < imgW * 0.045) {
-                            prev.text += tk.text;
-                            prev.maxX = Math.max(prev.maxX, tk.maxX);
+                        const row = yRows.find(r => Math.abs(r.avgY - tk.cY) <= imgH * 0.028);
+                        if (row) {
+                            row.tokens.push(tk);
+                            row.avgY = row.tokens.reduce((s, x) => s + x.cY, 0) / row.tokens.length;
                         } else {
-                            bottomNameGroups.push({ text: tk.text, minX: tk.minX, maxX: tk.maxX });
+                            yRows.push({ avgY: tk.cY, tokens: [tk] });
                         }
                     }
-                    const cleanedBottomLabels = bottomNameGroups
-                        .map(g => g.text.trim())
-                        .filter(t => t.length >= 1 && !bottomIgnoreRe.test(t) && !/前往|參加|蘑菇|活動/.test(t))
-                        .slice(0, 5);
+
+                    const groupRowToLabels = (tokens) => {
+                        const sorted = [...tokens].sort((a, b) => a.minX - b.minX);
+                        const groups = [];
+                        for (const tk of sorted) {
+                            const prev = groups[groups.length - 1];
+                            if (prev && (tk.minX - prev.maxX) < imgW * 0.045) {
+                                prev.text += tk.text;
+                                prev.maxX = Math.max(prev.maxX, tk.maxX);
+                            } else {
+                                groups.push({ text: tk.text, minX: tk.minX, maxX: tk.maxX, cY: tk.cY });
+                            }
+                        }
+                        return groups
+                            .map(g => ({ ...g, text: g.text.trim() }))
+                            .filter(g => g.text.length >= 1 && !bottomIgnoreRe.test(g.text) && !/前往|參加|蘑菇|活動|求救|好友|神秘箱/.test(g.text))
+                            .slice(0, 5);
+                    };
+
+                    // 挑選真正的「參戰玩家名稱列」：
+                    // 1) 優先選含「你」且位於畫面左側(第1~5格)的列
+                    // 2) 若有「向好友求救」(已參加版面)，取位於「前往這裡／向好友求救」上方的列
+                    // 3) 否則取最下方有效列（未參加版面）
+                    const candidateRows = yRows
+                        .map(r => ({ avgY: r.avgY, labels: groupRowToLabels(r.tokens) }))
+                        .filter(r => r.labels.length > 0);
+                    let chosenRow = candidateRows.find(r => r.labels.some(l => isSelfLabel(l.text)));
+                    if (!chosenRow && (helpBtnY != null || (goHereY != null && goHereY > imgH * 0.89))) {
+                        const cutoffY = Math.min(helpBtnY ?? imgH, goHereY ?? imgH) - imgH * 0.015;
+                        const aboveRows = candidateRows.filter(r => r.avgY < cutoffY);
+                        if (aboveRows.length > 0) chosenRow = aboveRows[aboveRows.length - 1];
+                    }
+                    if (!chosenRow && candidateRows.length > 0) {
+                        chosenRow = candidateRows[candidateRows.length - 1];
+                    }
+
+                    const chosenLabelObjs = chosenRow ? chosenRow.labels : [];
+                    const cleanedBottomLabels = chosenLabelObjs.map(l => l.text);
+                    const firstPlayerIsSelf = chosenLabelObjs.length > 0 && isSelfLabel(chosenLabelObjs[0].text) && chosenLabelObjs[0].minX < imgW * 0.30;
 
                     const matchedRosterPlayers = [];
                     const matchedLowerSet = new Set();
                     for (const rawLbl of cleanedBottomLabels) {
+                        if (isSelfLabel(rawLbl)) {
+                            if (uploaderName && !matchedLowerSet.has(uploaderName.toLowerCase())) {
+                                matchedLowerSet.add(uploaderName.toLowerCase());
+                                matchedRosterPlayers.push(uploaderName);
+                            }
+                            continue;
+                        }
                         const base = rawLbl.replace(/(\.\.\.|…)+$/g, '').trim().toLowerCase();
                         if (!base) continue;
                         const found = rosterNames.find(rn => {
@@ -5977,9 +6037,12 @@ auth.onAuthStateChanged(function(user) {
                         timeFound ||
                         detectedParticipantCount > 0 ||
                         /剩[下餘]\s*\d+\s*(?:[天日]|小?時|分|秒)/.test(fullRawText) ||
-                        /戰鬥中|參加中|大聲公/.test(fullRawText)
+                        /戰鬥中|參加中|大聲公|向好友求救/.test(fullRawText)
                     );
-                    if (someoneJoined && userField && (!userField.value || userField.value.trim() === '')) {
+                    if (firstPlayerIsSelf && uploaderName && userField && (!userField.value || userField.value.trim() === '' || userField.value.trim() === '路人')) {
+                        userField.value = uploaderName;
+                        autoFilled.push(`認領人(${uploaderName})`);
+                    } else if (someoneJoined && userField && (!userField.value || userField.value.trim() === '')) {
                         userField.value = matchedRosterPlayers[0] || '路人';
                         autoFilled.push(`認領人(${userField.value})`);
                     }
