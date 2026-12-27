@@ -5926,7 +5926,12 @@ auth.onAuthStateChanged(function(user) {
 
                     // 解析截圖中 5 格參戰玩家頭像名稱（未參加時在 Y ≈ 92~98%，已參加時在 Y ≈ 83~89% 且位於「前往這裡／向好友求救」上方）
                     const rosterNames = (typeof getRosterPlayerNames === 'function') ? getRosterPlayerNames() : [];
-                    const uploaderName = (() => {
+                    function normalizeClaimerName(rawName) {
+                        const clean = String(rawName || '').trim();
+                        if (clean === '官岳天星') return '官';
+                        return clean;
+                    }
+                    const uploaderName = normalizeClaimerName((() => {
                         try {
                             const custom = (localStorage.getItem('pikmin_custom_name') || '').trim();
                             if (custom) return custom;
@@ -5941,7 +5946,7 @@ auth.onAuthStateChanged(function(user) {
                             if (em && em.includes('@')) return em.split('@')[0];
                         }
                         return '';
-                    })();
+                    })());
                     const isSelfLabel = (txt) => /^(你|您|you|あなた)$/i.test((txt || '').trim());
 
                     const bottomTokens = [];
@@ -7378,7 +7383,8 @@ auth.onAuthStateChanged(function(user) {
                 let targetTime = null;
                 if (d > 0 || h > 0 || m > 0) targetTime = Date.now() + (((d * 24 * 60) + (h * 60) + m) * 60 * 1000);
 
-                const processedUser = userEl ? userEl.value.trim() : "";
+                const rawProcessedUser = userEl ? userEl.value.trim() : "";
+                const processedUser = rawProcessedUser === '官岳天星' ? '官' : rawProcessedUser;
                 let processedCountry = countryEl ? toTW(countryEl.value.trim()) : "";
                 const cityEl = document.getElementById('city');
                 let processedCity = cityEl ? toTW(cityEl.value.trim()) : "";
@@ -7783,7 +7789,8 @@ auth.onAuthStateChanged(function(user) {
 
     function submitClaim() {
         if (!requireApproved('認領')) return;
-        const usernameInput = document.getElementById('modal-username').value.trim();
+        const rawUsernameInput = document.getElementById('modal-username').value.trim();
+        const usernameInput = rawUsernameInput === '官岳天星' ? '官' : rawUsernameInput;
         if (!usernameInput) { alert('請輸入認領人的名字！'); return; }
         const d = parseInt(document.getElementById('modal-days').value, 10) || 0, h = parseInt(document.getElementById('modal-hours').value, 10) || 0, m = parseInt(document.getElementById('modal-minutes').value, 10) || 0;
         let updates = { user: usernameInput };
@@ -8036,7 +8043,8 @@ auth.onAuthStateChanged(function(user) {
     function submitDataEdit() {
         if (!requireApproved('編輯')) return;
         if (currentEditingType === 'mushroom') {
-            const newUser = document.getElementById('edit-user').value.trim();
+            const rawNewUser = document.getElementById('edit-user').value.trim();
+            const newUser = rawNewUser === '官岳天星' ? '官' : rawNewUser;
             const d = parseInt(document.getElementById('edit-days').value, 10) || 0, h = parseInt(document.getElementById('edit-hours').value, 10) || 0, m = parseInt(document.getElementById('edit-minutes').value, 10) || 0;
             let targetTime = null;
             if (d > 0 || h > 0 || m > 0) targetTime = Date.now() + (((d * 24 * 60) + (h * 60) + m) * 60 * 1000);
