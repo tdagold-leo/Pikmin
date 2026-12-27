@@ -40,7 +40,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 
     <!-- OpenCC-js 與 MarkerClusterer 已改為背景延後／按需載入，不阻塞首屏渲染 -->
-    <link rel="stylesheet" href="css/style.css?v=202612272309">
+    <link rel="stylesheet" href="css/style.css?v=202612272324">
 </head>
 <body>
 
@@ -221,10 +221,17 @@
                 <!-- 橫向膠囊篩選列 + 搜尋欄 -->
                 <div class="pc-v2-chip-wrap">
                     <div id="pc-v2-chip-bar" class="pc-v2-chip-bar"></div>
-                    <div class="pc-v2-search-box">
-                        <span class="pc-v2-search-icon">🔍</span>
-                        <input type="text" id="pc-v2-search" class="pc-v2-search-input" placeholder="搜尋名稱、座標、標籤..." oninput="onPcV2SearchInput(this.value)">
-                        <button type="button" id="pc-v2-search-clear" class="pc-v2-search-clear" style="display:none;" onclick="clearPcV2Search()" title="清除搜尋">✕</button>
+                    <div class="pc-v2-search-row">
+                        <div class="pc-v2-search-box">
+                            <span class="pc-v2-search-icon">🔍</span>
+                            <input type="text" id="pc-v2-search" class="pc-v2-search-input" placeholder="搜尋名稱、座標、標籤..." oninput="onPcV2SearchInput(this.value)">
+                            <button type="button" id="pc-v2-search-clear" class="pc-v2-search-clear" style="display:none;" onclick="clearPcV2Search()" title="清除搜尋">✕</button>
+                        </div>
+                        <button type="button" id="pc-v2-mobile-filter-btn" class="pc-v2-mobile-filter-btn" onclick="togglePcV2MobileFilters()" aria-expanded="false" title="展開或收合國家、主題與排序篩選">
+                            <span>🎛️</span>
+                            <span id="pc-v2-mobile-filter-label">7天</span>
+                            <span class="pc-v2-mf-arrow">▾</span>
+                        </button>
                     </div>
                 </div>
 
@@ -259,6 +266,7 @@
                             <option value="oldest">排序：最舊</option>
                             <option value="region">排序：依地區</option>
                         </select>
+                        <button type="button" class="pc-v2-ctrl-btn pc-v2-mobile-v1-btn" onclick="togglePostcardUiVersion()" title="切換回舊版明信片介面">📋 切回舊版</button>
                     </div>
                 </div>
 
@@ -2478,8 +2486,8 @@
     </div>
 
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script>const APP_VERSION = "2026.12.27.2309";</script>
-    <script defer src="js/main.js?v=202612272309"></script>
+    <script>const APP_VERSION = "2026.12.27.2324";</script>
+    <script defer src="js/main.js?v=202612272324"></script>
     <script defer src="js/autofill.js?v=202612101830"></script>
 </body>
 </html>

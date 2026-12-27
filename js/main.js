@@ -18928,6 +18928,14 @@ window.togglePostcardUiVersion = function() {
     if (typeof updateView === 'function') updateView();
 };
 
+window.togglePcV2MobileFilters = function() {
+    const wrap = document.getElementById('pc-v2-wrapper');
+    const btn = document.getElementById('pc-v2-mobile-filter-btn');
+    if (!wrap) return;
+    const isOpen = wrap.classList.toggle('is-mobile-filters-open');
+    if (btn) btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+};
+
 window.setPcV2Type = function(typeKey) {
     pcV2State.type = typeKey || 'all';
     pcV2State.limit = 60;
@@ -19354,6 +19362,17 @@ function renderPostcardV2(resetLimit = false) {
         const safeCoords = escapeHtml(item.coords || '');
         const coordsJs = safeCoords.replace(/'/g, "\\'");
         const locStr = [String(item.city || '').trim(), toTW(String(item.country || '').trim())].filter(Boolean).join('，') || '未提供地區';
+        const providerName = String(item.provider || '').trim();
+        let providerHtml = '';
+        if (providerName) {
+            const pTheme = (typeof getUserColorTheme === 'function') ? getUserColorTheme(providerName) : {};
+            const safeProv = escapeHtml(providerName);
+            const provJs = safeProv.replace(/'/g, "\\'");
+            const avatarSpan = pTheme && pTheme.bgImg
+                ? `<span class="pc-v2-prov-avatar" style="background-image:${pTheme.bgImg};"></span>`
+                : `<span class="pc-v2-prov-ico">👤</span>`;
+            providerHtml = `<div class="pc-v2-provider-row"><button type="button" class="pc-v2-provider-pill" onclick="onPcV2SearchInput('${provJs}'); const sEl=document.getElementById('pc-v2-search'); if(sEl) sEl.value='${provJs}';" title="點擊篩選「${safeProv}」上傳的明信片">${avatarSpan}<span class="pc-v2-prov-name">${safeProv}</span></button></div>`;
+        }
         const timePill = formatPcV2TimeBadge(getCreatedAt(item.id));
         const tagTokens = String(item.tag || '').split(/[\s,，、]+/).map(s => s.trim()).filter(Boolean).slice(0, 3);
         const tagsHtml = tagTokens.map(tk => `<button type="button" class="pc-v2-tag-pill" onclick="setPcV2Theme('${escapeHtml(tk).replace(/'/g, "\\'")}')">${escapeHtml(tk)}</button>`).join('');
@@ -19438,6 +19457,7 @@ function renderPostcardV2(resetLimit = false) {
                     </div>
                 </div>
                 <div class="pc-v2-loc" title="${escapeHtml(locStr)}">📍 ${escapeHtml(locStr)}${item.type ? ` · ${escapeHtml(item.type)}` : ''}</div>
+                ${providerHtml}
                 ${countdownHtml}
                 <div class="pc-v2-tags">${tagsHtml}</div>
                 ${timeSetRow}
@@ -19470,13 +19490,24 @@ function renderPostcardV2(resetLimit = false) {
             cdWrap.style.display = 'flex';
             cdWrap.innerHTML = `<div class="pc-v2-countdown-head"><span>⏳ 倒數中明信片 (${countdownItems.length})</span><button type="button" class="pc-v2-ctrl-btn" onclick="copyCountdownPostcardCoords(this)">📋 複製倒數座標</button></div>`;
             const cdGrid = document.createElement('div');
-            cdGrid.className = 'pc-v2-grid' + (pcV2State.layout === 'list' ? ' is-list' : '');
+            cdGrid.className = 'pc-v2-grid' + (pcV2State.layout === 'list' ? ' is-list' : '') + (countdownItems.length === 1 ? ' is-single-cd' : '');
             countdownItems.forEach(it => cdGrid.appendChild(buildV2Card(it, null, true)));
             cdWrap.appendChild(cdGrid);
         } else {
             cdWrap.style.display = 'none';
             cdWrap.innerHTML = '';
         }
+    }
+
+    // 同步手機版篩選按鈕摘要（顯示目前時間條件與筆數）
+    const mfLabel = document.getElementById('pc-v2-mobile-filter-label');
+    const mfBtn = document.getElementById('pc-v2-mobile-filter-btn');
+    if (mfLabel && mfBtn) {
+        const timeMap = { all: '全部', today: '今日', '1': '1天', '3': '3天', '7': '7天', '14': '14天', '30': '1個月', custom_days: '自訂', custom_range: '日期' };
+        const tTag = timeMap[pcV2State.time] || '篩選';
+        const extraActive = !!(pcV2State.country || pcV2State.city || pcV2State.theme || pcV2State.colFilter !== 'all' || pcV2State.tab !== 'country');
+        mfLabel.textContent = `${tTag}·${filtered.length}`;
+        mfBtn.classList.toggle('has-active', extraActive || pcV2State.time !== 'all');
     }
 
     // 9. 主列表（含同座標同種類現行＋絕版自動合併 + 分批漸進載入）
