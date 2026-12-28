@@ -8672,6 +8672,9 @@ body.pc-v2-active .grid-card,
 body.pc-v2-active .settings-card {
     box-shadow: 0 6px 20px rgba(2, 6, 23, 0.38);
 }
+body.pc-v2-active .mush-card-top .mush-sn {
+    color: #0f172a !important;
+}
 
 @media (max-width: 1023px) {
     body.pc-v2-active .xmas-lights-bar {
