@@ -19045,6 +19045,124 @@ window.togglePcV2MobileFilters = function() {
     if (btn) btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 };
 
+window._pcV2DetailItemId = null;
+
+window.onPcV2CardImgClick = function(itemId, imgSrc) {
+    if (pcV2State.layout === 'list') {
+        openPcV2DetailModal(itemId);
+    } else if (imgSrc) {
+        openImageLightbox(imgSrc);
+    }
+};
+
+window.closePcV2DetailModal = function() {
+    window._pcV2DetailItemId = null;
+    const modal = document.getElementById('pc-v2-detail-modal');
+    if (modal) modal.style.display = 'none';
+};
+
+window.openPcV2DetailModal = function(itemId) {
+    const modal = document.getElementById('pc-v2-detail-modal');
+    const box = document.getElementById('pc-v2-detail-content');
+    if (!modal || !box) return;
+    const item = (postcardList || []).find(p => p && p.id === itemId);
+    if (!item) return;
+    window._pcV2DetailItemId = itemId;
+
+    const now = Date.now();
+    const favSet = new Set(Array.isArray(cloudFavorites) ? cloudFavorites : []);
+    const pcFavSet = new Set(Array.isArray(cloudPcFav) ? cloudPcFav : []);
+    const isFav = favSet.has(item.id);
+    const isPcFav = pcFavSet.has(item.id);
+    const safeId = String(item.id || '').replace(/'/g, "\\'");
+    const safeImg = (item.image && item.image !== '無圖片') ? escapeHtml(item.image) : '';
+    const safeCoords = escapeHtml(item.coords || '');
+    const coordsJs = safeCoords.replace(/'/g, "\\'");
+    const locStr = [String(item.city || '').trim(), toTW(String(item.country || '').trim())].filter(Boolean).join('，') || '未提供地區';
+    const providerName = String(item.provider || '').trim();
+    const pTheme = (providerName && typeof getUserColorTheme === 'function') ? getUserColorTheme(providerName) : {};
+    const provHtml = providerName
+        ? `<span class="pc-v2-provider-pill" style="cursor:pointer;" onclick="closePcV2DetailModal(); onPcV2SearchInput('${escapeHtml(providerName).replace(/'/g, "\\'")}'); const sEl=document.getElementById('pc-v2-search'); if(sEl) sEl.value='${escapeHtml(providerName).replace(/'/g, "\\'")}';" title="篩選此上傳者">${pTheme && pTheme.bgImg ? `<span class="pc-v2-prov-avatar" style="background-image:${pTheme.bgImg};"></span>` : `<span class="pc-v2-prov-ico">👤</span>`}<span class="pc-v2-prov-name">${escapeHtml(providerName)}</span></span>`
+        : '';
+    const tagTokens = String(item.tag || '').split(/[\s,，、]+/).map(s => s.trim()).filter(Boolean);
+    const tagsHtml = tagTokens.length
+        ? `<div class="pc-v2-tags">${tagTokens.map(tk => `<button type="button" class="pc-v2-tag-pill" onclick="closePcV2DetailModal(); setPcV2Theme('${escapeHtml(tk).replace(/'/g, "\\'")}')">${escapeHtml(tk)}</button>`).join('')}</div>`
+        : '';
+    const isMushType = String(item.type || '').trim() === '菇';
+    const hasTimer = isMushType && item.targetTime && item.targetTime > now;
+    let countdownHtml = '';
+    if (isMushType && item.targetTime) {
+        const rem = item.targetTime - now;
+        if (rem <= 0) countdownHtml = `<div class="pc-v2-countdown-pill">✅ 已可開打！</div>`;
+        else {
+            const h = Math.floor(rem / 3600000);
+            const m = Math.floor((rem % 3600000) / 60000);
+            countdownHtml = `<div class="pc-v2-countdown-pill">⏳ 剩餘 ${h}h ${m}m</div>`;
+        }
+    }
+    const remSec = hasTimer ? Math.max(0, Math.floor((item.targetTime - now) / 1000)) : 0;
+    const initH = remSec > 0 ? Math.floor(remSec / 3600) : 0;
+    const initM = remSec > 0 ? Math.floor((remSec % 3600) / 60) : 0;
+    const timeSetRow = isMushType ? `
+        <div id="pc-v2-detail-ts" class="pc-v2-time-setter" style="display:none;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <span style="font-size:11px; font-weight:700; color:#38bdf8;">⏱ 快速設定剩餘時間</span>
+                <button type="button" onclick="const el=document.getElementById('pc-v2-detail-ts'); if(el) el.style.display='none';" style="background:transparent; border:none; color:#94a3b8; font-size:12px; cursor:pointer;">✕</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+                <div style="display:flex; flex:1; align-items:center; justify-content:center; gap:3px; background:#0b1220; border:1px solid #2b4573; border-radius:7px; padding:4px 6px;">
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" value="${initH}" id="pc-v2-dh-${escapeHtml(item.id)}" style="width:32px; padding:0; font-size:13px; font-weight:700; border:none; text-align:right; background:transparent; color:#f8fafc; outline:none;" onfocus="this.select()">
+                    <span style="font-size:11px; color:#94a3b8;">h</span>
+                    <span style="color:#475569;">:</span>
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" value="${initM}" id="pc-v2-dm-${escapeHtml(item.id)}" style="width:32px; padding:0; font-size:13px; font-weight:700; border:none; text-align:right; background:transparent; color:#f8fafc; outline:none;" onfocus="this.select()">
+                    <span style="font-size:11px; color:#94a3b8;">m</span>
+                </div>
+                <button type="button" onclick="setPostcardTime('${safeId}','pc-v2-dh-${safeId}','pc-v2-dm-${safeId}'); setTimeout(() => openPcV2DetailModal('${safeId}'), 120);" style="background:linear-gradient(135deg,#0ea5e9,#2563eb); color:#fff; border:none; border-radius:7px; padding:5px 10px; font-size:12px; font-weight:800; cursor:pointer;">✓</button>
+                ${hasTimer ? `<button type="button" onclick="clearPostcardTime('${safeId}'); setTimeout(() => openPcV2DetailModal('${safeId}'), 120);" title="清除倒數" style="background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid rgba(248,113,113,0.45); border-radius:7px; padding:5px 8px; font-size:11.5px; font-weight:700; cursor:pointer;">✕</button>` : ''}
+            </div>
+        </div>` : '';
+
+    box.innerHTML = `
+        <div class="pc-v2-detail-img-wrap" ${safeImg ? `onclick="openImageLightbox('${safeImg.replace(/'/g, "\\'")}')"` : ''}>
+            ${safeImg ? `<img src="${safeImg}" alt=""><span class="pc-v2-detail-zoom-hint">🔍 點圖放大</span>` : `<div class="pc-v2-img-empty" style="height:100%;">無圖片</div>`}
+            ${item.discontinued ? `<div class="pc-v2-disc-mark"><span>絕版</span></div>` : ''}
+        </div>
+        <div class="pc-v2-detail-body">
+            <div class="pc-v2-detail-title-row">
+                <div style="min-width:0; flex:1;">
+                    <div class="pc-v2-detail-title">${escapeHtml(item.name || '未命名')}</div>
+                    ${item.subname ? `<div class="pc-v2-detail-subname">${escapeHtml(item.subname)}</div>` : ''}
+                </div>
+                <div class="pc-v2-icons" style="flex-shrink:0;">
+                    <button type="button" class="pc-v2-icon-btn${isFav ? ' is-star' : ''}" onclick="toggleCollectPostcard('${safeId}'); setTimeout(() => openPcV2DetailModal('${safeId}'), 80);" title="${isFav ? '取消收藏' : '標記已收藏'}">${isFav ? '★' : '☆'}</button>
+                    <button type="button" class="pc-v2-icon-btn${isPcFav ? ' is-fav' : ''}" onclick="togglePcFav('${safeId}'); setTimeout(() => openPcV2DetailModal('${safeId}'), 80);" title="${isPcFav ? '取消我的最愛' : '加入我的最愛'}">${isPcFav ? '♥' : '♡'}</button>
+                </div>
+            </div>
+            <div class="pc-v2-detail-meta">
+                <span>📍 ${escapeHtml(locStr)}${item.type ? ` · ${escapeHtml(item.type)}` : ''}</span>
+                ${provHtml}
+            </div>
+            ${safeCoords ? `<div class="pc-v2-detail-coords">${safeCoords}</div>` : ''}
+            ${countdownHtml}
+            ${tagsHtml}
+            ${timeSetRow}
+            <div class="pc-v2-detail-actions">
+                <button type="button" class="pc-v2-act-btn pc-v2-act-copy" onclick="copyCoords('${coordsJs}', this)" title="複製座標">📍 複製座標</button>
+                ${safeCoords ? `<button type="button" class="pc-v2-act-btn pc-v2-act-map" onclick="closePcV2DetailModal(); goToMapCoords('${coordsJs}')" title="在地圖上查看">🗺️ 地圖</button>` : ''}
+                ${isMushType ? `<button type="button" class="pc-v2-act-btn pc-v2-act-timer${hasTimer ? ' is-on' : ''}" onclick="const el=document.getElementById('pc-v2-detail-ts'); if(el) el.style.display = el.style.display === 'none' ? 'block' : 'none';" title="快速設定剩餘時間">⏱️</button>` : ''}
+                <button type="button" class="pc-v2-act-btn pc-v2-act-edit" onclick="closePcV2DetailModal(); openTimeModalById('${safeId}', 'postcard')" title="修改明信片">✏️</button>
+            </div>
+        </div>
+    `;
+    modal.style.display = 'flex';
+};
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && window._pcV2DetailItemId) {
+        closePcV2DetailModal();
+    }
+});
+
 window.setPcV2Type = function(typeKey) {
     pcV2State.type = typeKey || 'all';
     pcV2State.limit = 60;
@@ -19120,14 +19238,100 @@ window.clearPcV2Search = function() {
     renderPostcardV2(false);
 };
 
-window.onPcV2TimeChange = function(val) {
+window.syncPcV2TimePopoverUI = function() {
+    const trig = document.getElementById('pc-v2-time-trigger');
+    const pop = document.getElementById('pc-v2-time-popover');
+    const resetBtn = document.getElementById('pc-v2-tp-reset');
+    const val = pcV2State.time || 'all';
+    if (trig) {
+        let lbl = '🕒 時間不限';
+        if (val === 'all') lbl = '✨ 時間不限';
+        else if (val === 'today') lbl = '🆕 今日新增';
+        else if (val === '3') lbl = '🕒 最近 3 天';
+        else if (val === '7') lbl = '🕒 最近 7 天';
+        else if (val === '14') lbl = '🕒 最近 14 天';
+        else if (val === '30') lbl = '🕒 最近 1 個月';
+        else if (val === 'custom_days') {
+            const dVal = parseInt(document.getElementById('pc-v2-custom-days')?.value || '', 10);
+            lbl = (dVal > 0) ? `⏱️ 最近 ${dVal} 天` : '⏱️ 自訂天數';
+        } else if (val === 'custom_range') {
+            const sVal = (document.getElementById('pc-v2-date-start')?.value || '').slice(5).replace('-', '/');
+            const eVal = (document.getElementById('pc-v2-date-end')?.value || '').slice(5).replace('-', '/');
+            lbl = (sVal || eVal) ? `📅 ${sVal || '...'}～${eVal || '...'}` : '📅 自訂日期';
+        }
+        trig.textContent = lbl + ' ▾';
+    }
+    if (pop) {
+        pop.querySelectorAll('.pc-v2-tp-pill').forEach(btn => {
+            btn.classList.toggle('is-active', btn.dataset.tpVal === val);
+        });
+    }
+    if (resetBtn) {
+        resetBtn.textContent = val === 'all' ? '↺ 恢復 7 天' : '↺ 全部時間';
+    }
+};
+
+window.closePcV2TimePopover = function() {
+    const pop = document.getElementById('pc-v2-time-popover');
+    const trig = document.getElementById('pc-v2-time-trigger');
+    if (pop) pop.style.display = 'none';
+    if (trig) trig.setAttribute('aria-expanded', 'false');
+};
+
+window.togglePcV2TimePopover = function(e) {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    const pop = document.getElementById('pc-v2-time-popover');
+    const trig = document.getElementById('pc-v2-time-trigger');
+    if (!pop || !trig) return;
+    const willOpen = pop.style.display !== 'flex';
+    if (!willOpen) {
+        closePcV2TimePopover();
+        return;
+    }
+    syncPcV2TimePopoverUI();
+    pop.style.display = 'flex';
+    trig.setAttribute('aria-expanded', 'true');
+
+    if (window.innerWidth <= 640) {
+        pop.style.left = '50%';
+        pop.style.top = '50%';
+        pop.style.transform = 'translate(-50%, -50%)';
+    } else {
+        pop.style.transform = 'none';
+        const r = trig.getBoundingClientRect();
+        const pw = pop.offsetWidth || 312;
+        const ph = pop.offsetHeight || 220;
+        let left = Math.min(Math.max(10, r.left), window.innerWidth - pw - 10);
+        let top = r.bottom + 6;
+        if (top + ph > window.innerHeight - 10) {
+            top = Math.max(10, r.top - ph - 6);
+        }
+        pop.style.left = Math.round(left) + 'px';
+        pop.style.top = Math.round(top) + 'px';
+    }
+};
+
+document.addEventListener('click', (e) => {
+    const pop = document.getElementById('pc-v2-time-popover');
+    if (!pop || pop.style.display !== 'flex') return;
+    if (e.target && e.target.closest && (e.target.closest('#pc-v2-time-popover') || e.target.closest('#pc-v2-time-trigger'))) return;
+    closePcV2TimePopover();
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closePcV2TimePopover();
+});
+
+window.onPcV2TimeChange = function(val, autoClose = false) {
     pcV2State.time = val || 'all';
     const dRow = document.getElementById('pc-v2-custom-days-row');
     const rRow = document.getElementById('pc-v2-custom-date-row');
     if (dRow) dRow.style.display = pcV2State.time === 'custom_days' ? 'flex' : 'none';
     if (rRow) rRow.style.display = pcV2State.time === 'custom_range' ? 'flex' : 'none';
     pcV2State.limit = 60;
+    syncPcV2TimePopoverUI();
     renderPostcardV2(false);
+    if (autoClose) closePcV2TimePopover();
 };
 
 window.clearPcV2CustomTime = function() {
@@ -19138,6 +19342,7 @@ window.clearPcV2CustomTime = function() {
     if (sEl) sEl.value = '';
     if (eEl) eEl.value = '';
     pcV2State.limit = 60;
+    syncPcV2TimePopoverUI();
     renderPostcardV2(false);
 };
 
@@ -19472,7 +19677,7 @@ function renderPostcardV2(resetLimit = false) {
         const coordsJs = safeCoords.replace(/'/g, "\\'");
         const locStr = [String(item.city || '').trim(), toTW(String(item.country || '').trim())].filter(Boolean).join('，') || '未提供地區';
         const providerName = String(item.provider || '').trim();
-        let providerHtml = '';
+        let providerPillHtml = '';
         if (providerName) {
             const pTheme = (typeof getUserColorTheme === 'function') ? getUserColorTheme(providerName) : {};
             const safeProv = escapeHtml(providerName);
@@ -19480,7 +19685,7 @@ function renderPostcardV2(resetLimit = false) {
             const avatarSpan = pTheme && pTheme.bgImg
                 ? `<span class="pc-v2-prov-avatar" style="background-image:${pTheme.bgImg};"></span>`
                 : `<span class="pc-v2-prov-ico">👤</span>`;
-            providerHtml = `<div class="pc-v2-provider-row"><button type="button" class="pc-v2-provider-pill" onclick="onPcV2SearchInput('${provJs}'); const sEl=document.getElementById('pc-v2-search'); if(sEl) sEl.value='${provJs}';" title="點擊篩選「${safeProv}」上傳的明信片">${avatarSpan}<span class="pc-v2-prov-name">${safeProv}</span></button></div>`;
+            providerPillHtml = `<button type="button" class="pc-v2-provider-pill" onclick="onPcV2SearchInput('${provJs}'); const sEl=document.getElementById('pc-v2-search'); if(sEl) sEl.value='${provJs}';" title="點擊篩選「${safeProv}」上傳的明信片">${avatarSpan}<span class="pc-v2-prov-name">${safeProv}</span></button>`;
         }
         const timePill = formatPcV2TimeBadge(getCreatedAt(item.id));
         const tagTokens = String(item.tag || '').split(/[\s,，、]+/).map(s => s.trim()).filter(Boolean).slice(0, 3);
@@ -19551,7 +19756,7 @@ function renderPostcardV2(resetLimit = false) {
         card.innerHTML = `
             <div class="pc-v2-img-col">
                 <div class="pc-v2-img-wrap">
-                    ${safeImg ? `<img src="${safeImg}" loading="lazy" class="pc-v2-img" onclick="openImageLightbox(this.src)" alt="">` : `<div class="pc-v2-img-empty">無圖片</div>`}
+                    ${safeImg ? `<img src="${safeImg}" loading="lazy" class="pc-v2-img" onclick="onPcV2CardImgClick('${safeId}', this.src)" alt="">` : `<div class="pc-v2-img-empty" onclick="onPcV2CardImgClick('${safeId}', '')">無圖片</div>`}
                     ${item.discontinued ? `<div class="pc-v2-disc-mark"><span>絕版</span></div>` : ''}
                     ${timePill ? `<span class="pc-v2-time-pill">${timePill}</span>` : ''}
                 </div>
@@ -19566,9 +19771,8 @@ function renderPostcardV2(resetLimit = false) {
                     </div>
                 </div>
                 <div class="pc-v2-loc" title="${escapeHtml(locStr)}">📍 ${escapeHtml(locStr)}${item.type ? ` · ${escapeHtml(item.type)}` : ''}</div>
-                ${providerHtml}
                 ${countdownHtml}
-                <div class="pc-v2-tags">${tagsHtml}</div>
+                <div class="pc-v2-tags">${providerPillHtml}${tagsHtml}</div>
                 ${timeSetRow}
                 <div class="pc-v2-actions">
                     <button type="button" class="pc-v2-act-btn pc-v2-act-copy" onclick="copyCoords('${coordsJs}', this)" title="複製座標">📍 複製</button>
