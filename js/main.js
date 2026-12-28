@@ -19745,6 +19745,7 @@ function renderPostcardV2(resetLimit = false) {
                 <div class="pc-v2-img-wrap">
                     ${safeImg ? `<img src="${safeImg}" loading="lazy" class="pc-v2-img" onclick="onPcV2CardImgClick('${safeId}', this.src)" alt="">` : `<div class="pc-v2-img-empty" onclick="onPcV2CardImgClick('${safeId}', '')">無圖片</div>`}
                     ${item.discontinued ? `<div class="pc-v2-disc-mark"><span>絕版</span></div>` : ''}
+                    ${variantPillHtml}
                     ${timePill ? `<span class="pc-v2-time-pill">${timePill}</span>` : ''}
                 </div>
             </div>
@@ -19757,7 +19758,6 @@ function renderPostcardV2(resetLimit = false) {
                         ${(providerPillHtml || tagsHtml) ? `<div class="pc-v2-meta-pills">${providerPillHtml}<div class="pc-v2-tags">${tagsHtml}</div></div>` : ''}
                     </div>
                     <div class="pc-v2-info-right">
-                        ${variantPillHtml}
                         <button type="button" class="pc-v2-icon-btn${isFav ? ' is-star' : ''}" onclick="toggleCollectPostcard('${safeId}')" title="${isFav ? '取消收藏' : '標記已收藏'}">${isFav ? '★' : '☆'}</button>
                         <button type="button" class="pc-v2-icon-btn${isPcFav ? ' is-fav' : ''}" onclick="togglePcFav('${safeId}')" title="${isPcFav ? '取消我的最愛' : '加入我的最愛'}">${isPcFav ? '♥' : '♡'}</button>
                     </div>

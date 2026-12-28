@@ -7741,6 +7741,26 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     border-color: rgba(252, 165, 165, 0.78);
     color: #fee2e2;
 }
+.pc-v2-img-wrap .pc-v2-var-pill {
+    position: absolute;
+    right: 5px;
+    bottom: 5px;
+    z-index: 6;
+    margin: 0;
+    padding: 2px 7px;
+    font-size: 10.5px;
+    background: rgba(11, 22, 44, 0.84);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    border: 1px solid rgba(125, 211, 252, 0.78);
+    color: #e0f2fe;
+    box-shadow: 0 2px 8px rgba(2, 6, 23, 0.65);
+}
+.pc-v2-img-wrap .pc-v2-var-pill.is-disc {
+    background: rgba(153, 27, 27, 0.88);
+    border-color: rgba(252, 165, 165, 0.85);
+    color: #fee2e2;
+}
 body.pc-v2-active .pc-v2-grid:not(.is-list) {
     gap: 10px;
     align-items: stretch;
