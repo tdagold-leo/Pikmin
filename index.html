@@ -826,14 +826,17 @@
                         </div>
                         <a href="https://youtube.com/shorts/cTnb2JIohUY" target="_blank" style="display: inline-flex; align-items: center; gap: 3px; font-size: 11px; line-height: 1.4; color: #dc2626; background: #fef2f2; padding: 5px 11px; border-radius: 999px; text-decoration: none; border: 1px solid #fecaca; font-weight: 700; white-space: nowrap;" title="如何登出到註冊頁面？(短影音教學)">🎥 教學</a>
                     </div>
-                    <div style="display: flex; justify-content: center;">
+                    <div style="display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: wrap;">
                         <!-- 伺服器狀態列 -->
                         <div id="cloud-server-bar" style="display: inline-flex; align-items: center; gap: 6px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 4px 12px; font-size: 11px; line-height: 1.4; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
                             <span id="cloud-server-dot" style="width:7px; height:7px; border-radius:50%; background:#6b7280; display:inline-block; flex-shrink:0; transition: background 0.3s;"></span>
                             <span id="cloud-server-name" style="font-family: monospace; color: #0f172a; font-weight: 700;">偵測中...</span>
-                            <span id="cloud-server-status" style="color: #64748b;"></span>
+                            <span id="cloud-server-status" style="color: #64748b; font-weight: 700;"></span>
                             <button id="cloud-switch-server-btn" type="button" onclick="manualSwitchMailApi()" style="display:none; background: #e0f2fe; border: 1px solid #7dd3fc; color: #0369a1; font-size: 10.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px; cursor: pointer; white-space: nowrap;" title="切換到另一台備援伺服器">🔀 切換</button>
                         </div>
+                        <button id="cloud-enableNotifBtn" type="button" style="display: inline-flex; align-items: center; gap: 4px; background: #fffbeb; border: 1px solid #fcd34d; color: #b45309; font-size: 11px; font-weight: 700; padding: 4px 11px; border-radius: 999px; cursor: pointer; line-height: 1.4; box-shadow: 0 1px 3px rgba(0,0,0,0.04); white-space: nowrap;">
+                            🔔 開啟手機通知
+                        </button>
                     </div>
                 </header>
 
@@ -849,18 +852,21 @@
                             <span id="cloud-activeInviterCount" style="font-weight: 800; background: #dbeafe; color: #1d4ed8; padding: 1px 7px; border-radius: 6px; font-size: 11px; flex-shrink: 0;">-/- 次</span>
                         </div>
 
-                        <!-- 模式切換器：自動引導 vs 純手動模式 -->
+                        <!-- 模式切換器：極速新版 (預設) / 自動引導 / 純手動 -->
                         <div id="cloud-modeSwitchBar" style="display: flex; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 10px; padding: 3px; margin-bottom: 12px; gap: 4px;">
-                            <button type="button" id="cloud-modeAutoBtn" style="flex: 1; padding: 7px 10px; border-radius: 8px; border: none; font-size: 12px; font-weight: 800; cursor: pointer; transition: all 0.2s; background: linear-gradient(135deg, #0284c7, #2563eb); color: #ffffff; box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);">
-                                ⚡ 自動引導模式
+                            <button type="button" id="cloud-modeV2Btn" style="flex: 1; padding: 7px 4px; border-radius: 8px; border: none; font-size: 11.5px; font-weight: 800; cursor: pointer; transition: all 0.2s; background: linear-gradient(135deg, #0284c7, #2563eb); color: #ffffff; box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28); white-space: nowrap;">
+                                🚀 極速新版
                             </button>
-                            <button type="button" id="cloud-modeManualBtn" style="flex: 1; padding: 7px 10px; border-radius: 8px; border: none; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s; background: transparent; color: #64748b;">
-                                🛠️ 純手動模式
+                            <button type="button" id="cloud-modeAutoBtn" style="flex: 1; padding: 7px 4px; border-radius: 8px; border: none; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: all 0.2s; background: transparent; color: #64748b; white-space: nowrap;">
+                                ⚡ 自動引導
+                            </button>
+                            <button type="button" id="cloud-modeManualBtn" style="flex: 1; padding: 7px 4px; border-radius: 8px; border: none; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: all 0.2s; background: transparent; color: #64748b; white-space: nowrap;">
+                                🛠️ 純手動
                             </button>
                         </div>
 
                         <!-- 【模式 A】現有自動引導面板 -->
-                        <div id="cloud-autoPanel">
+                        <div id="cloud-autoPanel" style="display: none;">
                             <!-- 動態引導主按鈕 -->
                             <button id="cloud-dynamicActionBtn" class="dynamic-action-btn state-ready" style="width: 100%; padding: 14px 12px; border-radius: 12px; font-size: 15px; font-weight: 800; border: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); position: relative; overflow: hidden; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28); color: white;">
                                 <div class="btn-main-label" style="display: flex; align-items: center; gap: 6px;">
@@ -954,14 +960,95 @@
                             </div>
                         </div>
 
+                        <!-- 【模式 C】🚀 極速新版面板（預綁定 0 秒瞬開、可跳過密碼步驟、一鍵連刷、斷線續接） -->
+                        <div id="cloud-v2Panel" style="display: flex; flex-direction: column; gap: 10px; text-align: center;">
+                            <!-- 1 -> 2 -> 3 步驟進度條 -->
+                            <div id="cloud-v2Stepper" style="display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 6px 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 11px; font-weight: 700;">
+                                <span id="cloud-v2Step1" style="display: inline-flex; align-items: center; gap: 4px; color: #0284c7; white-space: nowrap;">
+                                    <span class="v2-step-num" style="width:17px; height:17px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:10px; font-weight:800; background:#0284c7; color:#fff;">1</span> 信箱
+                                </span>
+                                <span style="color:#cbd5e1; font-size:11px;">➔</span>
+                                <span id="cloud-v2Step2" style="display: inline-flex; align-items: center; gap: 4px; color: #94a3b8; white-space: nowrap;">
+                                    <span class="v2-step-num" style="width:17px; height:17px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:10px; font-weight:800; background:#e2e8f0; color:#64748b;">2</span> <span id="cloud-v2Step2Label">密碼</span>
+                                </span>
+                                <span style="color:#cbd5e1; font-size:11px;">➔</span>
+                                <span id="cloud-v2Step3" style="display: inline-flex; align-items: center; gap: 4px; color: #94a3b8; white-space: nowrap;">
+                                    <span class="v2-step-num" style="width:17px; height:17px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:10px; font-weight:800; background:#e2e8f0; color:#64748b;">3</span> 驗證碼
+                                </span>
+                            </div>
+
+                            <!-- 極速主按鈕 -->
+                            <button id="cloud-v2ActionBtn" type="button" class="dynamic-action-btn state-ready" style="width: 100%; padding: 14px 12px; border-radius: 12px; font-size: 15px; font-weight: 800; border: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); position: relative; overflow: hidden; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28); color: white;">
+                                <div class="btn-main-label" style="display: flex; align-items: center; gap: 6px;">
+                                    <span id="cloud-v2BtnIcon" style="font-size: 18px;">🚀</span>
+                                    <span id="cloud-v2BtnText" style="letter-spacing: 0.5px;">瞬開！產生免洗帳號</span>
+                                </div>
+                                <div id="cloud-v2BtnSub" style="font-size: 11px; opacity: 0.92; font-weight: 600;">
+                                    0 秒複製信箱 → 安全開啟遊戲
+                                </div>
+                            </button>
+
+                            <!-- 驗證碼已送達時的「一鍵連刷」按鈕（跳過再次跳轉，直接記次並開下一隻） -->
+                            <button id="cloud-v2QuickNextBtn" type="button" style="display: none; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #c4b5fd; background: linear-gradient(135deg, #f5f3ff, #ede9fe); color: #6d28d9; font-size: 13px; font-weight: 800; cursor: pointer; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 2px 6px rgba(109, 40, 217, 0.12);">
+                                ✨ 我已直接輸完驗證碼 ➔ 記次並瞬開下一隻
+                            </button>
+
+                            <!-- 進行中精簡快捷列（僅流程進行中顯示：補複製信箱 / 密碼 / 開遊戲 / 放棄重來） -->
+                            <div id="cloud-v2SessionStrip" style="display: none; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; flex-direction: column; gap: 6px; text-align: left;">
+                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+                                    <span id="cloud-v2EmailText" style="font-family: monospace; font-size: 11.5px; font-weight: 700; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; user-select: all;">--</span>
+                                    <button id="cloud-v2CopyEmailBtn" type="button" style="font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 7px; border: 1px solid #bae6fd; background: #e0f2fe; color: #0369a1; cursor: pointer; white-space: nowrap; flex-shrink: 0;">📋 補複製</button>
+                                </div>
+                                <div style="display: flex; gap: 6px;">
+                                    <button id="cloud-v2CopyPwdBtn" type="button" style="flex: 1; font-size: 11px; font-weight: 700; padding: 5px 6px; border-radius: 7px; border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; cursor: pointer; white-space: nowrap;">🔑 複製密碼</button>
+                                    <button id="cloud-v2OpenGameBtn" type="button" style="flex: 1; font-size: 11px; font-weight: 700; padding: 5px 6px; border-radius: 7px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer; white-space: nowrap;">🍄 開啟遊戲</button>
+                                    <button id="cloud-v2ResetBtn" type="button" style="flex: 1; font-size: 11px; font-weight: 700; padding: 5px 6px; border-radius: 7px; border: 1px solid #fecaca; background: #fef2f2; color: #dc2626; cursor: pointer; white-space: nowrap;">🔄 放棄重來</button>
+                                </div>
+                            </div>
+
+                            <!-- 極速模式快捷開關列：跳過密碼步驟 + 預綁定狀態 -->
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 11px;">
+                                <label class="cloud-switch" style="color: #334155; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" title="適合已將密碼釘選在剪貼簿或設定文字替代的玩家，直接跳過步驟 2">
+                                    <input type="checkbox" id="cloud-v2SkipPwd">
+                                    <span class="cloud-switch-track"></span>
+                                    <span>⚡ 極速 2 步（跳過密碼）</span>
+                                </label>
+                                <span id="cloud-v2PrebindBadge" style="font-size: 10.5px; font-weight: 700; color: #64748b; white-space: nowrap;">⏳ 準備預熱信箱...</span>
+                            </div>
+
+                            <!-- 密碼快速編輯（與其他模式共用並自動記憶） -->
+                            <details style="margin-top: -2px;">
+                                <summary style="cursor: pointer; font-size: 11px; color: #64748b; text-align: center; outline: none; user-select: none;">🔑 自訂密碼：<b id="cloud-v2PwdPreview" style="color:#0284c7; font-family:monospace;">Pikmin123!@</b> <span style="color:#0284c7; font-weight:700;">(點此編輯・自動記憶)</span></summary>
+                                <div style="margin-top: 6px; display: inline-flex; align-items: center; background: #f8fafc; padding: 5px 12px; border-radius: 8px; border: 1px solid #cbd5e1;">
+                                    <input type="text" id="cloud-v2Password" value="Pikmin123!@" style="background: transparent; border: none; color: #0f172a; font-family: monospace; font-size: 14px; font-weight: 800; width: 120px; outline: none; padding: 0; text-align: center;">
+                                </div>
+                            </details>
+
+                            <!-- iOS 文字替代 / Android 釘選密碼教學（搭配極速 2 步使用） -->
+                            <details style="margin-top: -2px; text-align: left;">
+                                <summary style="cursor: pointer; font-size: 11px; color: #64748b; text-align: center; outline: none; user-select: none;">📱 如何免切回複製密碼？<span style="color:#0284c7; font-weight:700;">(iOS 文字替代教學)</span></summary>
+                                <div style="margin-top: 8px; font-size: 11.5px; color: #334155; line-height: 1.75; background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 12px; border-radius: 10px;">
+                                    <div style="font-weight: 800; color: #0f172a; margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+                                        <span>🍎 iPhone / iPad「文字替代」設定</span>
+                                        <button type="button" id="cloud-v2GuideCopyPwdBtn" style="font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 6px; border: 1px solid #bae6fd; background: #e0f2fe; color: #0369a1; cursor: pointer; white-space: nowrap;">📋 複製密碼去設定</button>
+                                    </div>
+                                    <div>1. 開啟 iPhone「<b>設定</b>」➔「<b>一般</b>」➔「<b>鍵盤</b>」➔「<b>文字替代</b>」</div>
+                                    <div>2. 點右上角「<b>＋</b>」新增一筆：</div>
+                                    <div style="padding-left: 12px; color: #0369a1;">• <b>字詞</b>：貼上你的密碼（例如 <code style="background:#e2e8f0; padding:1px 4px; border-radius:4px; color:#0f172a;">Pikmin123!@</code>）</div>
+                                    <div style="padding-left: 12px; color: #0369a1;">• <b>輸入碼</b>：設定 2 碼快捷（例如 <code style="background:#e2e8f0; padding:1px 4px; border-radius:4px; color:#0f172a;">pp</code>）</div>
+                                    <div>3. 儲存後，在遊戲密碼欄輸入 <code style="background:#e2e8f0; padding:1px 4px; border-radius:4px; color:#0f172a;">pp</code> 再點候選字（或按空白鍵），就會自動變成完整密碼！</div>
+                                    <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #cbd5e1; color: #475569;">
+                                        🤖 <b>Android 技巧</b>：先複製一次密碼，開啟鍵盤剪貼簿長按該密碼點「📌 釘選」，搭配上方「⚡ 極速 2 步」即可全程免切回複製密碼。
+                                    </div>
+                                </div>
+                            </details>
+                        </div>
+
                         <!-- 底部快捷觸控列 (隱藏，但保留 DOM 供 JS 使用) -->
                         <div style="display: none;">
                             <a id="cloud-openPikminBtn" href="https://pikminbloom.onelink.me/pWSt/73s4bj4n" target="_blank">
                                 🍄 手動開啟 Pikmin
                             </a>
-                            <button id="cloud-enableNotifBtn" type="button">
-                                🔔 開啟手機通知
-                            </button>
                         </div>
                     </div>
                 </div> <!-- end cloud-main-col -->
@@ -2514,9 +2601,9 @@
     </div>
 
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script>const APP_VERSION = "2026.12.29.0049";</script>
-    <script defer src="js/main.js?v=202612290049"></script>
-    <script defer src="js/autofill.js?v=202612101830"></script>
+    <script>const APP_VERSION = "2026.12.29.0133";</script>
+    <script defer src="js/main.js?v=202612290133"></script>
+    <script defer src="js/autofill.js?v=202612290133"></script>
 </body>
 </html>
 

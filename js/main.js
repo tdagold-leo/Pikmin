@@ -15130,17 +15130,17 @@ const distKey = `${cityName}__${distName}`;
             if (switchBtn) switchBtn.style.display = 'none'; // 隱藏切換按鈕，因為只有GM能用
 
             if (status === 'ok') {
-                dot.style.background = '#22c55e';
+                dot.style.background = '#16a34a';
                 statusEl.textContent = '✓ 正常';
-                statusEl.style.color = '#86efac';
+                statusEl.style.color = '#15803d';
             } else if (status === 'error') {
-                dot.style.background = '#ef4444';
+                dot.style.background = '#dc2626';
                 statusEl.textContent = '✗ 異常';
-                statusEl.style.color = '#fca5a5';
+                statusEl.style.color = '#dc2626';
             } else {
-                dot.style.background = '#f59e0b';
+                dot.style.background = '#d97706';
                 statusEl.textContent = '偵測中...';
-                statusEl.style.color = '#fcd34d';
+                statusEl.style.color = '#b45309';
             }
         }
 
@@ -15281,6 +15281,7 @@ const distKey = `${cityName}__${distName}`;
         function setActionState(state, data = {}) {
             currentState = state;
             updateManualPanelUI();
+            if (typeof updateV2PanelUI === 'function') updateV2PanelUI(data);
             if (!dynamicActionBtn) return;
 
             dynamicActionBtn.className = 'dynamic-action-btn state-' + state;
@@ -15331,11 +15332,11 @@ const distKey = `${cityName}__${distName}`;
                     const t = currentActiveInvite.target || 4;
                     activeInviterCount.textContent = `${c}/${t} 次`;
                     if (c >= t) {
-                        activeInviterCount.style.background = 'rgba(16, 185, 129, 0.3)';
-                        activeInviterCount.style.color = '#34d399';
+                        activeInviterCount.style.background = '#dcfce7';
+                        activeInviterCount.style.color = '#15803d';
                     } else {
-                        activeInviterCount.style.background = 'rgba(56, 189, 248, 0.25)';
-                        activeInviterCount.style.color = '#38bdf8';
+                        activeInviterCount.style.background = '#dbeafe';
+                        activeInviterCount.style.color = '#1d4ed8';
                     }
                 } else {
                     activeInviterName.textContent = '請在下方選取目標';
@@ -15343,10 +15344,10 @@ const distKey = `${cityName}__${distName}`;
                 }
                 const badgeEl = document.getElementById('cloud-currentInviterBadge');
                 if (badgeEl) {
-                    // 未選目標時以琥珀色提示，已選目標恢復預設藍色
-                    badgeEl.style.borderColor = currentActiveInvite ? 'rgba(56, 189, 248, 0.3)' : 'rgba(245, 158, 11, 0.6)';
-                    badgeEl.style.color = currentActiveInvite ? '#38bdf8' : '#fbbf24';
-                    badgeEl.style.background = currentActiveInvite ? 'rgba(56, 189, 248, 0.12)' : 'rgba(245, 158, 11, 0.12)';
+                    // 未選目標時以琥珀色提示，已選目標恢復預設淺藍白底高對比
+                    badgeEl.style.borderColor = currentActiveInvite ? '#7dd3fc' : '#fcd34d';
+                    badgeEl.style.color = currentActiveInvite ? '#0369a1' : '#b45309';
+                    badgeEl.style.background = currentActiveInvite ? '#f0f9ff' : '#fffbeb';
                 }
             }
         }
@@ -15367,15 +15368,19 @@ const distKey = `${cityName}__${distName}`;
             }
             if (Notification.permission === 'granted') {
                 enableNotifBtn.textContent = '🔔 通知已開啟 ✓';
-                enableNotifBtn.style.color = '#34d399';
-                enableNotifBtn.style.borderColor = 'rgba(52,211,153,0.4)';
-                enableNotifBtn.style.background = 'rgba(16,185,129,0.15)';
+                enableNotifBtn.style.color = '#15803d';
+                enableNotifBtn.style.borderColor = '#86efac';
+                enableNotifBtn.style.background = '#f0fdf4';
             } else if (Notification.permission === 'denied') {
                 enableNotifBtn.textContent = '⚠️ 通知被封鎖 (點此)';
-                enableNotifBtn.style.color = '#f87171';
-                enableNotifBtn.style.borderColor = 'rgba(239,68,68,0.4)';
+                enableNotifBtn.style.color = '#dc2626';
+                enableNotifBtn.style.borderColor = '#fecaca';
+                enableNotifBtn.style.background = '#fef2f2';
             } else {
                 enableNotifBtn.textContent = '🔔 開啟手機通知';
+                enableNotifBtn.style.color = '#b45309';
+                enableNotifBtn.style.borderColor = '#fcd34d';
+                enableNotifBtn.style.background = '#fffbeb';
             }
         }
 
@@ -15507,7 +15512,7 @@ const distKey = `${cityName}__${distName}`;
         // 切回焦點時：1. 立即檢查收件匣 2. 自動複製驗證碼
         let lastFocusCheckTime = 0;
         async function handleAutoCopyOnFocus() {
-            if (!latestReceivedCode && currentState === 'waiting') {
+            if (!latestReceivedCode && (currentState === 'waiting' || currentState === 'pwd_ready')) {
                 const now = Date.now();
                 if (now - lastFocusCheckTime < 1500) return;
                 lastFocusCheckTime = now;
@@ -16696,12 +16701,16 @@ const distKey = `${cityName}__${distName}`;
             }
         }
 
-        // ===== 模式切換與純手動面板按鈕綁定 =====
+        // ===== 模式切換與三版本面板（自動引導 / 純手動 / 🚀 極速新版） =====
         const modeAutoBtn = document.getElementById('cloud-modeAutoBtn');
         const modeManualBtn = document.getElementById('cloud-modeManualBtn');
+        const modeV2Btn = document.getElementById('cloud-modeV2Btn');
         const autoPanel = document.getElementById('cloud-autoPanel');
         const manualPanel = document.getElementById('cloud-manualPanel');
+        const v2Panel = document.getElementById('cloud-v2Panel');
         const manualPasswordInput = document.getElementById('cloud-manualPassword');
+        const v2PasswordInput = document.getElementById('cloud-v2Password');
+        const v2PwdPreview = document.getElementById('cloud-v2PwdPreview');
         const manualGenEmailBtn = document.getElementById('cloud-manualGenEmailBtn');
         const manualCopyEmailBtn = document.getElementById('cloud-manualCopyEmailBtn');
         const manualCopyPwdBtn = document.getElementById('cloud-manualCopyPwdBtn');
@@ -16710,45 +16719,512 @@ const distKey = `${cityName}__${distName}`;
         const manualOpenGameBtn = document.getElementById('cloud-manualOpenGameBtn');
         const manualCompleteCountBtn = document.getElementById('cloud-manualCompleteCountBtn');
 
+        // 🚀 極速新版 (V2) DOM 與狀態
+        const v2ActionBtn = document.getElementById('cloud-v2ActionBtn');
+        const v2BtnIcon = document.getElementById('cloud-v2BtnIcon');
+        const v2BtnText = document.getElementById('cloud-v2BtnText');
+        const v2BtnSub = document.getElementById('cloud-v2BtnSub');
+        const v2QuickNextBtn = document.getElementById('cloud-v2QuickNextBtn');
+        const v2SessionStrip = document.getElementById('cloud-v2SessionStrip');
+        const v2EmailText = document.getElementById('cloud-v2EmailText');
+        const v2CopyEmailBtn = document.getElementById('cloud-v2CopyEmailBtn');
+        const v2CopyPwdBtn = document.getElementById('cloud-v2CopyPwdBtn');
+        const v2OpenGameBtn = document.getElementById('cloud-v2OpenGameBtn');
+        const v2ResetBtn = document.getElementById('cloud-v2ResetBtn');
+        const v2SkipPwdCheckbox = document.getElementById('cloud-v2SkipPwd');
+        const v2PrebindBadge = document.getElementById('cloud-v2PrebindBadge');
+
+        let preboundV2Mailbox = null; // { address, token, createdAt }
+        let isPrebindingV2 = false;
+        let v2TimedOut = false;
+
+        // 安全開啟遊戲連結（不覆蓋當前網頁，避免背景收信輪詢中斷）
+        function safeOpenGameLink(url) {
+            if (!url) return;
+            try {
+                const dummyA = document.createElement('a');
+                dummyA.href = url;
+                dummyA.target = '_blank';
+                dummyA.rel = 'noopener noreferrer';
+                document.body.appendChild(dummyA);
+                dummyA.click();
+                setTimeout(() => dummyA.remove(), 500);
+            } catch(e) {
+                window.open(url, '_blank', 'noopener,noreferrer');
+            }
+        }
+
+        function updateV2PrebindBadge(state) {
+            if (!v2PrebindBadge) return;
+            if (state === 'ready') {
+                v2PrebindBadge.textContent = '⚡ 預熱信箱就緒 ✓';
+                v2PrebindBadge.style.color = '#15803d';
+            } else if (state === 'loading') {
+                v2PrebindBadge.textContent = '⏳ 預熱下一個信箱...';
+                v2PrebindBadge.style.color = '#0284c7';
+            } else {
+                v2PrebindBadge.textContent = '○ 點擊時即時申請';
+                v2PrebindBadge.style.color = '#64748b';
+            }
+        }
+
+        // 背景預先綁定下一個免洗信箱（get_email_address + set_email_user），點擊開始時 0 毫秒瞬開
+        async function prebindV2Mailbox() {
+            if (isPrebindingV2) return;
+            if (preboundV2Mailbox && (Date.now() - preboundV2Mailbox.createdAt < 25 * 60 * 1000)) {
+                updateV2PrebindBadge('ready');
+                return;
+            }
+            isPrebindingV2 = true;
+            updateV2PrebindBadge('loading');
+            try {
+                let sidToken = prewarmedGmToken;
+                prewarmedGmToken = null;
+                if (!sidToken) {
+                    const initRes = await fetchWithRetry('https://api.guerrillamail.com/ajax.php?f=get_email_address', { method: 'GET' }, 2, 1000, 8000);
+                    if (!initRes || !initRes.sid_token) throw new Error('no token');
+                    sidToken = initRes.sid_token;
+                    if (initRes.email_addr && initRes.email_addr.includes('@')) {
+                        prewarmedGmDomain = initRes.email_addr.split('@')[1];
+                    }
+                }
+                const username = 'nintendo' + Date.now().toString();
+                const setRes = await fetchWithRetry(`https://api.guerrillamail.com/ajax.php?f=set_email_user&email_user=${username}&lang=en&sid_token=${sidToken}`, { method: 'GET' }, 2, 1000, 8000);
+                if (setRes && setRes.email_addr) {
+                    preboundV2Mailbox = {
+                        address: setRes.email_addr,
+                        token: sidToken,
+                        createdAt: Date.now()
+                    };
+                    updateV2PrebindBadge('ready');
+                } else {
+                    updateV2PrebindBadge('idle');
+                }
+            } catch(e) {
+                updateV2PrebindBadge('idle');
+            } finally {
+                isPrebindingV2 = false;
+            }
+        }
+
+        function setStepperNode(elId, mode, numText) {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            const badge = el.querySelector('.v2-step-num');
+            if (mode === 'done') {
+                el.style.color = '#15803d';
+                if (badge) { badge.textContent = '✓'; badge.style.background = '#dcfce7'; badge.style.color = '#15803d'; }
+            } else if (mode === 'active') {
+                el.style.color = '#0284c7';
+                if (badge) { badge.textContent = numText; badge.style.background = '#0284c7'; badge.style.color = '#ffffff'; }
+            } else if (mode === 'skipped') {
+                el.style.color = '#94a3b8';
+                if (badge) { badge.textContent = '–'; badge.style.background = '#f1f5f9'; badge.style.color = '#94a3b8'; }
+            } else {
+                el.style.color = '#94a3b8';
+                if (badge) { badge.textContent = numText; badge.style.background = '#e2e8f0'; badge.style.color = '#64748b'; }
+            }
+        }
+
+        function updateV2PanelUI(data = {}) {
+            if (!v2ActionBtn) return;
+            const skipPwd = !!(v2SkipPwdCheckbox && v2SkipPwdCheckbox.checked);
+            const step2Label = document.getElementById('cloud-v2Step2Label');
+            if (step2Label) step2Label.textContent = skipPwd ? '密碼(跳過)' : '密碼';
+
+            v2ActionBtn.className = 'dynamic-action-btn state-' + currentState;
+
+            if (currentState === 'ready') {
+                setStepperNode('cloud-v2Step1', 'active', '1');
+                setStepperNode('cloud-v2Step2', skipPwd ? 'skipped' : 'idle', '2');
+                setStepperNode('cloud-v2Step3', 'idle', '3');
+                if (v2BtnIcon) v2BtnIcon.textContent = '🚀';
+                if (v2BtnText) v2BtnText.textContent = '瞬開！產生免洗帳號';
+                if (v2BtnSub) v2BtnSub.textContent = skipPwd ? '0 秒複製信箱 → 進遊戲直接等驗證碼' : '0 秒複製信箱 → 安全開啟遊戲';
+                v2ActionBtn.disabled = false;
+            } else if (currentState === 'generating') {
+                setStepperNode('cloud-v2Step1', 'active', '1');
+                setStepperNode('cloud-v2Step2', skipPwd ? 'skipped' : 'idle', '2');
+                setStepperNode('cloud-v2Step3', 'idle', '3');
+                if (v2BtnIcon) v2BtnIcon.textContent = '⏳';
+                if (v2BtnText) v2BtnText.textContent = '正在建立免洗信箱...';
+                if (v2BtnSub) v2BtnSub.textContent = '請稍候...';
+                v2ActionBtn.disabled = true;
+            } else if (currentState === 'pwd_ready') {
+                setStepperNode('cloud-v2Step1', 'done', '1');
+                setStepperNode('cloud-v2Step2', 'active', '2');
+                setStepperNode('cloud-v2Step3', 'idle', '3');
+                if (v2BtnIcon) v2BtnIcon.textContent = '🔑';
+                if (v2BtnText) v2BtnText.textContent = '信箱已複製！點此複製密碼';
+                if (v2BtnSub) v2BtnSub.textContent = '複製密碼並開啟遊戲（不覆蓋本頁）';
+                v2ActionBtn.disabled = false;
+            } else if (currentState === 'waiting') {
+                setStepperNode('cloud-v2Step1', 'done', '1');
+                setStepperNode('cloud-v2Step2', skipPwd ? 'skipped' : 'done', '2');
+                setStepperNode('cloud-v2Step3', 'active', '3');
+                if (v2TimedOut) {
+                    if (v2BtnIcon) v2BtnIcon.textContent = '⚠️';
+                    if (v2BtnText) v2BtnText.textContent = '等待超時，點此立即重檢信件';
+                    if (v2BtnSub) v2BtnSub.textContent = '若遊戲已寄信，點擊主按鈕即可手動拉取';
+                } else {
+                    if (v2BtnIcon) v2BtnIcon.textContent = '📡';
+                    if (v2BtnText) v2BtnText.textContent = '等待驗證信中...（點此立即查信）';
+                    if (v2BtnSub) v2BtnSub.textContent = '收到將推播 4 碼通知，並自動複製';
+                }
+                v2ActionBtn.disabled = false;
+            } else if (currentState === 'code_ready') {
+                const code = data.code || latestReceivedCode || '----';
+                setStepperNode('cloud-v2Step1', 'done', '1');
+                setStepperNode('cloud-v2Step2', skipPwd ? 'skipped' : 'done', '2');
+                setStepperNode('cloud-v2Step3', 'done', '3');
+                if (v2BtnIcon) v2BtnIcon.textContent = '🎉';
+                if (v2BtnText) v2BtnText.textContent = `驗證碼：${code}（點我複製回遊戲）`;
+                if (v2BtnSub) v2BtnSub.textContent = '複製後安全開啟遊戲並記次 +1';
+                v2ActionBtn.disabled = false;
+            } else if (currentState === 'completed') {
+                setStepperNode('cloud-v2Step1', 'done', '1');
+                setStepperNode('cloud-v2Step2', skipPwd ? 'skipped' : 'done', '2');
+                setStepperNode('cloud-v2Step3', 'done', '3');
+                if (v2BtnIcon) v2BtnIcon.textContent = '✨';
+                if (v2BtnText) v2BtnText.textContent = '完成！點此瞬開下一隻';
+                if (v2BtnSub) v2BtnSub.textContent = '已記次 +1，點擊直接開始下一輪';
+                v2ActionBtn.disabled = false;
+            }
+
+            if (v2QuickNextBtn) {
+                v2QuickNextBtn.style.display = (currentState === 'code_ready') ? 'flex' : 'none';
+            }
+            if (v2SessionStrip) {
+                const inFlow = (currentState !== 'ready' && currentState !== 'completed');
+                v2SessionStrip.style.display = inFlow ? 'flex' : 'none';
+                if (v2EmailText) v2EmailText.textContent = currentGeneratedEmail ? ('📧 ' + currentGeneratedEmail) : '--';
+            }
+        }
+
+        // 階段式智慧收信迴圈（pwd_ready 每 5 秒輕量檢查；waiting 加速至每 1.8 秒，最長 3 分鐘）
+        async function startV2SmartPolling(myRunId) {
+            v2TimedOut = false;
+            const deadline = Date.now() + 180 * 1000;
+            let pollCount = 0;
+            while (Date.now() < deadline) {
+                if (myRunId !== currentRunId) return;
+                if (latestReceivedCode) return;
+
+                pollCount++;
+                if (pollCount === 1 || pollCount % 5 === 0) {
+                    const secLeft = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+                    log(`⏳ [極速版] 背景監聽驗證信中...（第 ${pollCount} 次檢查，剩餘 ${secLeft}s）`);
+                }
+
+                const code = await checkInboxNow();
+                if (code || latestReceivedCode) return;
+
+                const intervalMs = (currentState === 'pwd_ready') ? 5000 : 1800;
+                await sleep(intervalMs);
+            }
+            if (myRunId !== currentRunId) return;
+            if (!latestReceivedCode) {
+                v2TimedOut = true;
+                updateV2PanelUI();
+                log('⚠️ [極速版] 等待超時，可點擊主按鈕手動重新檢查收件匣。', 'log-error');
+            }
+        }
+
+        // 🚀 極速新版核心流程：0 毫秒瞬開 + 滿額自動跳下一位 / 防呆確認 + 可跳過密碼步驟
+        async function runV2Automation() {
+            if (latestReceivedCode && !activeSessionCounted) {
+                finalizeActiveSessionInvite();
+            }
+
+            if (!currentActiveInvite) {
+                alert('請先在下方「邀請人清單」中選取一位目標邀請人！');
+                const details = document.getElementById('cloud-inviteListDetails');
+                if (details) {
+                    details.open = true;
+                    details.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                return;
+            }
+
+            // 目標滿額防呆：開啟自動輪替時自動跳下一位未達標；否則彈出輕量確認
+            const curCount = currentActiveInvite.count || 0;
+            const curTarget = currentActiveInvite.target || 4;
+            if (curCount >= curTarget) {
+                if (autoRotateCheckbox && autoRotateCheckbox.checked) {
+                    const all = getAllInviteEntries();
+                    const nextPending = all.find(i => i.enabled === true && (i.count || 0) < (i.target || 4));
+                    if (nextPending) {
+                        selectInvite(nextPending, true);
+                        log(`🔄 原目標已達標，自動切換至下一位：${nextPending.name} (${nextPending.count || 0}/${nextPending.target || 4}次)`, 'log-info');
+                    } else if (!confirm(`🎉 所有已勾選名單皆已達標！\n目前目標「${currentActiveInvite.name}」已滿 ${curCount}/${curTarget} 次，確定仍要繼續刷嗎？`)) {
+                        return;
+                    }
+                } else if (!confirm(`⚠️ 目前目標「${currentActiveInvite.name}」已達標 (${curCount}/${curTarget} 次)！\n\n確定仍要繼續幫他刷嗎？（按「取消」可先更換目標）`)) {
+                    return;
+                }
+            }
+
+            const myRunId = ++currentRunId;
+            activeSessionInvite = currentActiveInvite;
+            activeSessionLink = currentActiveInvite.link || (openPikminBtn ? openPikminBtn.href : '');
+            activeSessionCounted = false;
+            latestReceivedCode = null;
+            v2TimedOut = false;
+
+            const skipPwd = !!(v2SkipPwdCheckbox && v2SkipPwdCheckbox.checked);
+            getAudioContext();
+
+            if (logContainer) logContainer.innerHTML = '<div class="log-entry">🚀 [極速新版] 啟動流程...</div>';
+
+            // 檢查是否有已預綁定好的信箱（25 分鐘內有效）➔ 真正 0 毫秒同步瞬開！
+            const hasFreshPrebound = preboundV2Mailbox && (Date.now() - preboundV2Mailbox.createdAt < 25 * 60 * 1000);
+            if (hasFreshPrebound) {
+                const { address, token } = preboundV2Mailbox;
+                preboundV2Mailbox = null;
+                updateV2PrebindBadge('idle');
+
+                currentGeneratedEmail = address;
+                // 0 毫秒同步複製 + 同步開啟遊戲（完全在點擊手勢內完成，iOS Safari 100% 不攔截）
+                copyToClipboard(address);
+                saveMailSession(address, token);
+                addMailHistory(address);
+                log(`⚡ [0 秒瞬開] 已複製預熱信箱：${address}`, 'log-success');
+
+                setActionState(skipPwd ? 'waiting' : 'pwd_ready');
+                if (activeSessionLink) {
+                    log('🍄 同步開啟 Pikmin 遊戲（保留本頁背景收信）...', 'log-info');
+                    safeOpenGameLink(activeSessionLink);
+                }
+
+                // 2 秒後在背景預綁下一隻信箱
+                setTimeout(prebindV2Mailbox, 2000);
+                // 啟動階段式智慧收信
+                startV2SmartPolling(myRunId);
+                return;
+            }
+
+            // 若剛好還沒預綁完成，退回即時申請流程
+            setActionState('generating');
+            const username = 'nintendo' + Date.now().toString();
+            let address = `${username}@${prewarmedGmDomain}`;
+            currentGeneratedEmail = address;
+            copyToClipboard(address);
+            log(`📋 已同步複製預備信箱：${address}`, 'log-success');
+
+            try {
+                let sidToken = prewarmedGmToken;
+                prewarmedGmToken = null;
+                if (!sidToken) {
+                    const initRes = await fetchWithRetry('https://api.guerrillamail.com/ajax.php?f=get_email_address', { method: 'GET' }, 2, 1000, 8000);
+                    if (!initRes || !initRes.sid_token) throw new Error('無法取得信箱 token');
+                    sidToken = initRes.sid_token;
+                }
+                if (myRunId !== currentRunId) return;
+
+                const setRes = await fetchWithRetry(`https://api.guerrillamail.com/ajax.php?f=set_email_user&email_user=${username}&lang=en&sid_token=${sidToken}`, { method: 'GET' }, 2, 1000, 8000);
+                if (myRunId !== currentRunId) return;
+
+                if (setRes && setRes.email_addr) {
+                    if (setRes.email_addr !== address) {
+                        address = setRes.email_addr;
+                        currentGeneratedEmail = address;
+                        copyToClipboard(address);
+                    }
+                    addMailHistory(address);
+                } else {
+                    throw new Error('設定信箱名稱失敗');
+                }
+
+                saveMailSession(address, sidToken);
+                log(`✅ 信箱建立完成：${address}`, 'log-success');
+                setActionState(skipPwd ? 'waiting' : 'pwd_ready');
+
+                if (activeSessionLink) {
+                    log('🍄 自動開啟 Pikmin 遊戲...', 'log-info');
+                    safeOpenGameLink(activeSessionLink);
+                }
+
+                setTimeout(prebindV2Mailbox, 2000);
+                startV2SmartPolling(myRunId);
+            } catch (err) {
+                if (myRunId !== currentRunId) return;
+                log(`❌ [極速版] 建立信箱失敗：${err.message || err}`, 'log-error');
+                probeAndUpdateServerBar();
+                setActionState('ready');
+            }
+        }
+
         function setCloudMode(mode) {
-            const isManual = (mode === 'manual');
-            if (autoPanel) autoPanel.style.display = isManual ? 'none' : 'block';
-            if (manualPanel) manualPanel.style.display = isManual ? 'flex' : 'none';
-            if (modeAutoBtn) {
-                modeAutoBtn.style.background = isManual ? 'transparent' : 'linear-gradient(135deg, #0284c7, #2563eb)';
-                modeAutoBtn.style.color = isManual ? '#94a3b8' : '#ffffff';
-                modeAutoBtn.style.boxShadow = isManual ? 'none' : '0 2px 8px rgba(37, 99, 235, 0.35)';
-            }
-            if (modeManualBtn) {
-                modeManualBtn.style.background = isManual ? 'linear-gradient(135deg, #0284c7, #2563eb)' : 'transparent';
-                modeManualBtn.style.color = isManual ? '#ffffff' : '#94a3b8';
-                modeManualBtn.style.boxShadow = isManual ? '0 2px 8px rgba(37, 99, 235, 0.35)' : 'none';
-            }
-            try { localStorage.setItem('pikmin_cloud_mode', isManual ? 'manual' : 'auto'); } catch(e) {}
+            const normalized = (mode === 'auto' || mode === 'manual' || mode === 'v2') ? mode : 'v2';
+            if (autoPanel) autoPanel.style.display = (normalized === 'auto') ? 'block' : 'none';
+            if (manualPanel) manualPanel.style.display = (normalized === 'manual') ? 'flex' : 'none';
+            if (v2Panel) v2Panel.style.display = (normalized === 'v2') ? 'flex' : 'none';
+
+            const tabs = [
+                { btn: modeAutoBtn, key: 'auto' },
+                { btn: modeManualBtn, key: 'manual' },
+                { btn: modeV2Btn, key: 'v2' }
+            ];
+            tabs.forEach(t => {
+                if (!t.btn) return;
+                const active = (t.key === normalized);
+                t.btn.style.background = active ? 'linear-gradient(135deg, #0284c7, #2563eb)' : 'transparent';
+                t.btn.style.color = active ? '#ffffff' : '#64748b';
+                t.btn.style.fontWeight = active ? '800' : '700';
+                t.btn.style.boxShadow = active ? '0 2px 6px rgba(37, 99, 235, 0.28)' : 'none';
+            });
+
+            try { localStorage.setItem('pikmin_cloud_mode', normalized); } catch(e) {}
             updateManualPanelUI();
+            updateV2PanelUI();
+            if (normalized === 'v2') {
+                prebindV2Mailbox();
+            }
         }
 
         if (modeAutoBtn) modeAutoBtn.addEventListener('click', () => setCloudMode('auto'));
         if (modeManualBtn) modeManualBtn.addEventListener('click', () => setCloudMode('manual'));
+        if (modeV2Btn) modeV2Btn.addEventListener('click', () => setCloudMode('v2'));
 
-        // 雙向同步自動模式與純手動模式的密碼輸入框
-        if (pwdInput && manualPasswordInput) {
-            pwdInput.addEventListener('input', () => { manualPasswordInput.value = pwdInput.value; });
-            manualPasswordInput.addEventListener('input', () => { pwdInput.value = manualPasswordInput.value; });
+        // 三模式共用密碼同步 + localStorage 持久化記憶
+        function syncAllPasswordInputs(val, sourceEl) {
+            if (pwdInput && pwdInput !== sourceEl) pwdInput.value = val;
+            if (manualPasswordInput && manualPasswordInput !== sourceEl) manualPasswordInput.value = val;
+            if (v2PasswordInput && v2PasswordInput !== sourceEl) v2PasswordInput.value = val;
+            if (v2PwdPreview) v2PwdPreview.textContent = val || 'Pikmin123!@';
+            try { if (val) localStorage.setItem('pikmin_cloud_password', val); } catch(e) {}
+        }
+        try {
+            const savedPwd = localStorage.getItem('pikmin_cloud_password');
+            if (savedPwd) syncAllPasswordInputs(savedPwd, null);
+        } catch(e) {}
+        [pwdInput, manualPasswordInput, v2PasswordInput].forEach(el => {
+            if (!el) return;
+            el.addEventListener('input', () => syncAllPasswordInputs(el.value, el));
+        });
+
+        // 記憶「極速 2 步（跳過密碼）」開關
+        if (v2SkipPwdCheckbox) {
+            try {
+                if (localStorage.getItem('pikmin_v2_skip_pwd') === '1') {
+                    v2SkipPwdCheckbox.checked = true;
+                }
+            } catch(e) {}
+            v2SkipPwdCheckbox.addEventListener('change', (e) => {
+                try { localStorage.setItem('pikmin_v2_skip_pwd', e.target.checked ? '1' : '0'); } catch(err) {}
+                updateV2PanelUI();
+            });
         }
 
-        // 若 localStorage 有未過期的信箱 Session，載入時自動帶入顯示
+        // 🚀 極速新版按鈕事件綁定
+        if (v2ActionBtn) {
+            v2ActionBtn.addEventListener('click', () => {
+                if (currentState === 'ready' || currentState === 'completed') {
+                    runV2Automation();
+                } else if (currentState === 'pwd_ready') {
+                    const password = (v2PasswordInput && v2PasswordInput.value) ? v2PasswordInput.value.trim() : ((pwdInput && pwdInput.value) ? pwdInput.value.trim() : 'Pikmin123!@');
+                    copyToClipboard(password);
+                    log('📋 [極速版] 已複製密碼，安全開啟遊戲...', 'log-success');
+                    const targetLink = activeSessionLink || (currentActiveInvite ? currentActiveInvite.link : '') || (openPikminBtn ? openPikminBtn.href : '');
+                    setActionState('waiting');
+                    if (targetLink) safeOpenGameLink(targetLink);
+                } else if (currentState === 'waiting') {
+                    v2TimedOut = false;
+                    updateV2PanelUI();
+                    log('🔄 [極速版] 手動立即檢查收件匣...', 'log-info');
+                    checkInboxNow();
+                } else if (currentState === 'code_ready') {
+                    if (latestReceivedCode) {
+                        copyToClipboard(latestReceivedCode);
+                        log(`📋 [極速版] 已複製驗證碼 ${latestReceivedCode}！`, 'log-success');
+                    }
+                    const targetLink = activeSessionLink || (currentActiveInvite ? currentActiveInvite.link : '') || (openPikminBtn ? openPikminBtn.href : '');
+                    finalizeActiveSessionInvite();
+                    setActionState('completed');
+                    if (targetLink) safeOpenGameLink(targetLink);
+                }
+            });
+        }
+        if (v2QuickNextBtn) {
+            v2QuickNextBtn.addEventListener('click', () => {
+                finalizeActiveSessionInvite();
+                runV2Automation();
+            });
+        }
+        if (v2CopyEmailBtn) {
+            v2CopyEmailBtn.addEventListener('click', function() {
+                if (!currentGeneratedEmail) return;
+                copyToClipboard(currentGeneratedEmail, this);
+                log(`📋 已補複製信箱：${currentGeneratedEmail}`, 'log-success');
+            });
+        }
+        if (v2CopyPwdBtn) {
+            v2CopyPwdBtn.addEventListener('click', function() {
+                const pwd = (v2PasswordInput && v2PasswordInput.value) ? v2PasswordInput.value.trim() : 'Pikmin123!@';
+                copyToClipboard(pwd, this);
+                log('📋 已補複製密碼！', 'log-success');
+            });
+        }
+        if (v2OpenGameBtn) {
+            v2OpenGameBtn.addEventListener('click', () => {
+                const targetLink = activeSessionLink || (currentActiveInvite ? currentActiveInvite.link : '') || (openPikminBtn ? openPikminBtn.href : '');
+                if (targetLink) {
+                    log('🍄 手動開啟遊戲邀請連結...', 'log-info');
+                    safeOpenGameLink(targetLink);
+                }
+            });
+        }
+        if (v2ResetBtn) {
+            v2ResetBtn.addEventListener('click', () => {
+                currentRunId++;
+                clearMailSession();
+                currentGeneratedEmail = null;
+                latestReceivedCode = null;
+                activeSessionInvite = null;
+                activeSessionLink = '';
+                activeSessionCounted = false;
+                v2TimedOut = false;
+                if (loadingBar) loadingBar.style.display = 'none';
+                setActionState('ready');
+                log('🔄 [極速版] 已放棄當前流程並重置為初始狀態。', 'log-info');
+                prebindV2Mailbox();
+            });
+        }
+
+        // 綁定教學區塊內的「複製密碼去設定」按鈕
+        const v2GuideCopyPwdBtn = document.getElementById('cloud-v2GuideCopyPwdBtn');
+        if (v2GuideCopyPwdBtn) {
+            v2GuideCopyPwdBtn.addEventListener('click', function() {
+                const pwd = (v2PasswordInput && v2PasswordInput.value) ? v2PasswordInput.value.trim() : 'Pikmin123!@';
+                copyToClipboard(pwd, this);
+            });
+        }
+
+        // 若 localStorage 有未過期的信箱 Session，載入時自動帶入顯示；預設開啟極速新版並自動續接等待驗證碼
         (function restoreRecentSessionDisplay() {
             const existingSession = getMailSession();
+            let savedMode = 'v2';
+            try {
+                const stored = localStorage.getItem('pikmin_cloud_mode');
+                // 首次升級至 V2 預設切到極速新版，之後記憶使用者手動切換的偏好
+                const v2DefaultApplied = localStorage.getItem('pikmin_cloud_v2_default_applied');
+                if (!v2DefaultApplied) {
+                    localStorage.setItem('pikmin_cloud_v2_default_applied', '1');
+                    savedMode = 'v2';
+                } else {
+                    savedMode = stored || 'v2';
+                }
+            } catch(e) {}
+
             if (existingSession && existingSession.address && !currentGeneratedEmail) {
                 currentGeneratedEmail = existingSession.address;
             }
-            try {
-                const savedMode = localStorage.getItem('pikmin_cloud_mode');
-                if (savedMode === 'manual') setCloudMode('manual');
-                else updateManualPanelUI();
-            } catch(e) {
-                updateManualPanelUI();
+            setCloudMode(savedMode);
+
+            if (existingSession && existingSession.address && existingSession.token && savedMode === 'v2') {
+                setActionState('waiting');
+                log(`🔁 [極速版] 偵測到 10 分鐘內進行中的信箱：${existingSession.address}，已自動續接背景收信！`, 'log-info');
+                startV2SmartPolling(++currentRunId);
             }
         })();
 
