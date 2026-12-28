@@ -7647,19 +7647,103 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+.pc-v2-info-split {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+}
+.pc-v2-info-left {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 0;
+    min-width: 0;
+}
+.pc-v2-info-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    flex-shrink: 0;
+}
+.pc-v2-info-right .pc-v2-var-pill {
+    padding: 1.5px 6px;
+    font-size: 10px;
+    margin-left: 0;
+    margin-bottom: 1px;
+}
+.pc-v2-info-right .pc-v2-icon-btn {
+    width: 22px;
+    height: 22px;
+    font-size: 14px;
+    padding: 0;
+    justify-content: center;
+}
+.pc-v2-meta-pills {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    width: 100%;
+}
+.pc-v2-meta-pills .pc-v2-provider-pill {
+    flex-shrink: 0;
+}
 .pc-v2-tags {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 4px;
     min-height: 0;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+.pc-v2-tags::-webkit-scrollbar {
+    display: none;
+}
+.pc-v2-tags .pc-v2-tag-pill {
+    flex-shrink: 0;
 }
 .pc-v2-tags:empty {
     display: none;
 }
+.pc-v2-var-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.34), rgba(37, 99, 235, 0.38));
+    border: 1px solid rgba(125, 211, 252, 0.72);
+    color: #e0f2fe;
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1.25;
+    cursor: pointer;
+    flex-shrink: 0;
+    margin-left: auto;
+    white-space: nowrap;
+    transition: filter 0.15s, transform 0.12s;
+}
+.pc-v2-var-pill:hover {
+    filter: brightness(1.12);
+}
+.pc-v2-var-pill:active {
+    transform: scale(0.95);
+}
+.pc-v2-var-pill.is-disc {
+    background: linear-gradient(135deg, rgba(220, 38, 38, 0.38), rgba(153, 27, 27, 0.42));
+    border-color: rgba(252, 165, 165, 0.78);
+    color: #fee2e2;
+}
 body.pc-v2-active .pc-v2-grid:not(.is-list) {
     gap: 10px;
-    align-items: start;
+    align-items: stretch;
 }
 body.pc-v2-active .pc-v2-grid:not(.is-list) .pc-v2-card {
     padding: 6px 6px 5px;
@@ -7678,7 +7762,7 @@ body.pc-v2-active .pc-v2-grid:not(.is-list) .pc-v2-body {
 }
 .pc-v2-grid:not(.is-list) .pc-v2-actions {
     padding-top: 5px;
-    margin-top: 2px;
+    margin-top: auto;
 }
 .pc-v2-tag-pill {
     font-size: 11px;
@@ -9576,6 +9660,20 @@ body.pc-v2-active .xmas-bgm-btn.is-playing {
     }
     .pc-v2-loc {
         font-size: 10.5px !important;
+    }
+    /* 手機 2 欄卡片：標籤維持單行可橫滑，避免折兩行把同排卡片拉成高低不齊 */
+    .pc-v2-grid:not(.is-list) .pc-v2-tags {
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    .pc-v2-grid:not(.is-list) .pc-v2-tags::-webkit-scrollbar {
+        display: none;
+    }
+    .pc-v2-grid:not(.is-list) .pc-v2-tag-pill,
+    .pc-v2-grid:not(.is-list) .pc-v2-provider-pill {
+        flex-shrink: 0;
     }
     .pc-v2-grid:not(.is-list) .pc-v2-actions {
         gap: 3px !important;

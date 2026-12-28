@@ -19702,28 +19702,15 @@ function renderPostcardV2(resetLimit = false) {
             }
         }
 
-        let variantBarHtml = '';
+        let variantPillHtml = '';
         if (variantCtx && variantCtx.variants && variantCtx.variants.length > 1) {
             const vList = variantCtx.variants;
             const vLabels = variantCtx.labels || [];
             const activeIdx = variantCtx.activeIdx || 0;
             const safeGk = String(variantCtx.groupKey || item.id).replace(/'/g, "\\'");
-            if (vList.length <= 3) {
-                variantBarHtml = `<div class="pc-v2-variant-bar" onclick="event.stopPropagation()">` +
-                    vList.map((vIt, idx) => {
-                        const act = idx === activeIdx ? ' is-active' : '';
-                        const disc = vIt.discontinued ? ' is-disc' : '';
-                        const star = favSet.has(vIt.id) ? ' ★' : '';
-                        return `<button type="button" class="pc-v2-variant-btn${act}${disc}" onclick="switchPcV2Variant('${safeGk}', ${idx}, event)">${escapeHtml(vLabels[idx] || '')}${star}</button>`;
-                    }).join('') + `</div>`;
-            } else {
-                const curLbl = escapeHtml(vLabels[activeIdx] || '');
-                variantBarHtml = `<div class="pc-v2-variant-bar" onclick="event.stopPropagation()">
-                    <button type="button" class="pc-v2-variant-btn" style="flex:0 0 auto;" onclick="switchPcV2Variant('${safeGk}', ${activeIdx - 1}, event)">◀</button>
-                    <span class="pc-v2-variant-btn is-active${item.discontinued ? ' is-disc' : ''}" style="text-align:center;cursor:default;">${curLbl} (${activeIdx + 1}/${vList.length})</span>
-                    <button type="button" class="pc-v2-variant-btn" style="flex:0 0 auto;" onclick="switchPcV2Variant('${safeGk}', ${activeIdx + 1}, event)">▶</button>
-                </div>`;
-            }
+            const curLbl = escapeHtml(vLabels[activeIdx] || (item.discontinued ? '絕版' : '現行'));
+            const discCls = item.discontinued ? ' is-disc' : '';
+            variantPillHtml = `<button type="button" class="pc-v2-var-pill${discCls}" onclick="switchPcV2Variant('${safeGk}', ${activeIdx + 1}, event)" title="點一下切換現行／絕版（共 ${vList.length} 版）">🔄 ${curLbl}</button>`;
         }
 
         const card = document.createElement('div');
@@ -19760,19 +19747,21 @@ function renderPostcardV2(resetLimit = false) {
                     ${item.discontinued ? `<div class="pc-v2-disc-mark"><span>絕版</span></div>` : ''}
                     ${timePill ? `<span class="pc-v2-time-pill">${timePill}</span>` : ''}
                 </div>
-                ${variantBarHtml}
             </div>
             <div class="pc-v2-body">
-                <div class="pc-v2-title-row">
-                    <div class="pc-v2-title" title="${escapeHtml(item.name || '')}">${escapeHtml(item.name || '')}</div>
-                    <div class="pc-v2-icons">
+                <div class="pc-v2-info-split">
+                    <div class="pc-v2-info-left">
+                        <div class="pc-v2-title" title="${escapeHtml(item.name || '')}">${escapeHtml(item.name || '')}</div>
+                        <div class="pc-v2-loc" title="${escapeHtml(locStr)}">📍 ${escapeHtml(locStr)}${item.type ? ` · ${escapeHtml(item.type)}` : ''}</div>
+                        ${countdownHtml}
+                        ${(providerPillHtml || tagsHtml) ? `<div class="pc-v2-meta-pills">${providerPillHtml}<div class="pc-v2-tags">${tagsHtml}</div></div>` : ''}
+                    </div>
+                    <div class="pc-v2-info-right">
+                        ${variantPillHtml}
                         <button type="button" class="pc-v2-icon-btn${isFav ? ' is-star' : ''}" onclick="toggleCollectPostcard('${safeId}')" title="${isFav ? '取消收藏' : '標記已收藏'}">${isFav ? '★' : '☆'}</button>
                         <button type="button" class="pc-v2-icon-btn${isPcFav ? ' is-fav' : ''}" onclick="togglePcFav('${safeId}')" title="${isPcFav ? '取消我的最愛' : '加入我的最愛'}">${isPcFav ? '♥' : '♡'}</button>
                     </div>
                 </div>
-                <div class="pc-v2-loc" title="${escapeHtml(locStr)}">📍 ${escapeHtml(locStr)}${item.type ? ` · ${escapeHtml(item.type)}` : ''}</div>
-                ${countdownHtml}
-                <div class="pc-v2-tags">${providerPillHtml}${tagsHtml}</div>
                 ${timeSetRow}
                 <div class="pc-v2-actions">
                     <button type="button" class="pc-v2-act-btn pc-v2-act-copy" onclick="copyCoords('${coordsJs}', this)" title="複製座標">📍 複製</button>
