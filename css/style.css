@@ -8675,6 +8675,18 @@ body.pc-v2-active .settings-card {
 body.pc-v2-active .mush-card-top .mush-sn {
     color: #0f172a !important;
 }
+body.pc-v2-active #view-mushroom .mush-card-top {
+    padding-top: 18px !important;
+}
+body.pc-v2-active #view-mushroom .mush-card-top > * {
+    position: relative;
+    z-index: 9;
+}
+@media (max-width: 640px) {
+    body.pc-v2-active #view-mushroom .mush-card-top {
+        padding-top: 15px !important;
+    }
+}
 
 @media (max-width: 1023px) {
     body.pc-v2-active .xmas-lights-bar {
