@@ -15354,9 +15354,41 @@ const distKey = `${cityName}__${distName}`;
 
         // 註冊 Service Worker (支援 iOS PWA / Android Chrome 背景推播)
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('sw.js?v=202612292151').catch(err => {
+            navigator.serviceWorker.register('sw.js?v=202612292238').catch(err => {
                 console.warn('ServiceWorker registration failed:', err);
             });
+            navigator.serviceWorker.addEventListener('message', (event) => {
+                const msg = event && event.data;
+                if (!msg || !msg.code) return;
+                if (msg.type === 'PUSH_CODE_RECEIVED' || msg.type === 'COPY_CODE') {
+                    const session = getMailSession();
+                    if (!msg.sidToken || !session || session.token === msg.sidToken) {
+                        handleCodeReceived(msg.code, { fromPush: true });
+                    }
+                }
+            });
+        }
+
+        // 從 Service Worker 快取同步推播已收到的驗證碼（解決從推播輸入完切回網頁卻顯示等待超時的問題）
+        async function syncCodeFromServiceWorkerCache() {
+            if (latestReceivedCode || typeof caches === 'undefined') return null;
+            const session = getMailSession();
+            if (!session || !session.token) return null;
+            try {
+                const cache = await caches.open('pikmin-push-state');
+                const res = await cache.match('/__pikmin_last_push__');
+                if (!res) return null;
+                const data = await res.json();
+                if (!data || !data.code) return null;
+                const ageMs = Date.now() - (data.time || 0);
+                if (ageMs < 15 * 60 * 1000 && (!data.sidToken || data.sidToken === session.token)) {
+                    await cache.delete('/__pikmin_last_push__').catch(() => {});
+                    log(`☁️ 已從雲端推播同步驗證碼：${data.code}`, 'log-success');
+                    handleCodeReceived(data.code, { fromPush: true });
+                    return data.code;
+                }
+            } catch (e) {}
+            return null;
         }
 
         // 雲端背景代收與 Web Push Worker（填入部署後的 Cloudflare Worker 網址即可啟用背景橫幅推播）
@@ -15693,15 +15725,18 @@ const distKey = `${cityName}__${distName}`;
             }
         }
 
-        // 切回焦點時：1. 立即檢查收件匣 2. 自動複製驗證碼
+        // 切回焦點時：1. 優先同步推播已收到的驗證碼 2. 立即檢查收件匣 3. 自動複製驗證碼
         let lastFocusCheckTime = 0;
         async function handleAutoCopyOnFocus() {
             if (!latestReceivedCode && (currentState === 'waiting' || currentState === 'pwd_ready')) {
-                const now = Date.now();
-                if (now - lastFocusCheckTime < 1500) return;
-                lastFocusCheckTime = now;
-                log('👁️ 偵測到切回網頁，立即檢查收件匣...', 'log-info');
-                await checkInboxNow();
+                const syncedCode = await syncCodeFromServiceWorkerCache();
+                if (!syncedCode) {
+                    const now = Date.now();
+                    if (now - lastFocusCheckTime < 1500) return;
+                    lastFocusCheckTime = now;
+                    log('👁️ 偵測到切回網頁，立即檢查收件匣...', 'log-info');
+                    await checkInboxNow();
+                }
             }
             if (latestReceivedCode) {
                 navigator.clipboard.writeText(latestReceivedCode).then(() => {
@@ -16580,9 +16615,10 @@ const distKey = `${cityName}__${distName}`;
         }
 
         // 處理成功取得驗證碼後的 UI、音效與複製（輪替延後至點擊複製驗證碼後執行，避免跳轉錯人）
-        function handleCodeReceived(verificationCode) {
+        function handleCodeReceived(verificationCode, opts = {}) {
             if (latestReceivedCode === verificationCode) return; // 避免重複觸發
             latestReceivedCode = verificationCode;
+            v2TimedOut = false;
             if (activePollingSession && activePollingSession.token) {
                 cancelCloudPushWatch(activePollingSession.token);
             }
@@ -16617,8 +16653,10 @@ const distKey = `${cityName}__${distName}`;
                 try { navigator.vibrate([200, 100, 200, 100, 200]); } catch(e) {}
             }
 
-            // 3. 系統通知推播
-            pushCodeNotification(verificationCode);
+            // 3. 系統通知推播（若已是雲端推播同步回來的，不再重複跳第二次通知）
+            if (!opts.fromPush) {
+                pushCodeNotification(verificationCode);
+            }
 
             // 4. 更新動態按鈕（保留當前邀請人連結，等點擊複製時才 +1 與輪替）
             setActionState('code_ready', { code: verificationCode });
@@ -17422,8 +17460,12 @@ const distKey = `${cityName}__${distName}`;
 
             if (existingSession && existingSession.address && existingSession.token && savedMode === 'v2') {
                 setActionState('waiting');
-                log(`🔁 [極速版] 偵測到 10 分鐘內進行中的信箱：${existingSession.address}，已自動續接背景收信！`, 'log-info');
-                startV2SmartPolling(++currentRunId);
+                syncCodeFromServiceWorkerCache().then(synced => {
+                    if (!synced) {
+                        log(`🔁 [極速版] 偵測到 10 分鐘內進行中的信箱：${existingSession.address}，已自動續接背景收信！`, 'log-info');
+                        startV2SmartPolling(++currentRunId);
+                    }
+                });
             }
         })();
 

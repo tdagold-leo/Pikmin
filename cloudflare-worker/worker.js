@@ -296,6 +296,7 @@ export class MailWatcher {
                                 title: `🍄 Pikmin 驗證碼：${code}`,
                                 body: `驗證碼已送達！直接輸入 ${code} 或點此返回複製`,
                                 code,
+                                sidToken: job.sidToken,
                                 url: job.gameUrl
                             },
                             this.env

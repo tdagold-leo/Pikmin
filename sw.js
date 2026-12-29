@@ -17,6 +17,7 @@ self.addEventListener('push', (event) => {
         }
     }
     const code = payload.code || '';
+    const sidToken = payload.sidToken || '';
     const title = payload.title || (code ? `🍄 Pikmin 驗證碼：${code}` : '🍄 Pikmin 通知');
     const options = {
         body: payload.body || (code ? `驗證碼：${code}（點此返回遊戲或複製）` : '收到新通知'),
@@ -28,10 +29,33 @@ self.addEventListener('push', (event) => {
         vibrate: [200, 100, 200, 100, 200],
         data: {
             code: code,
+            sidToken: sidToken,
             url: payload.url || 'https://pikminbloom.onelink.me/pWSt/73s4bj4n'
         }
     };
-    event.waitUntil(self.registration.showNotification(title, options));
+    const tasks = [self.registration.showNotification(title, options)];
+    if (code) {
+        // 同步寫入 Cache Storage 供網頁喚醒/重載時立即讀取，避免顯示「等待超時」
+        tasks.push(
+            caches.open('pikmin-push-state').then(cache =>
+                cache.put(
+                    '/__pikmin_last_push__',
+                    new Response(JSON.stringify({ code, sidToken, time: Date.now() }), {
+                        headers: { 'Content-Type': 'application/json' }
+                    })
+                )
+            ).catch(() => {})
+        );
+        // 若網頁仍在背景存活，即時透過 postMessage 通知頁面更新狀態
+        tasks.push(
+            clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+                for (const client of clientList) {
+                    client.postMessage({ type: 'PUSH_CODE_RECEIVED', code, sidToken });
+                }
+            }).catch(() => {})
+        );
+    }
+    event.waitUntil(Promise.all(tasks));
 });
 
 self.addEventListener('notificationclick', function(event) {
