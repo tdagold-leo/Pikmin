@@ -15519,12 +15519,76 @@ const distKey = `${cityName}__${distName}`;
             });
         }
 
-        // 開始產生免洗帳號時，若尚未詢問過通知權限（default），順便自動請求一次
+        // 開始產生免洗帳號時，若尚未詢問過通知權限（default），先彈出友善說明視窗再請求授權
+        function showNotificationPrePrompt() {
+            return new Promise(resolve => {
+                const existing = document.getElementById('cloud-notif-preprompt');
+                if (existing) existing.remove();
+
+                const overlay = document.createElement('div');
+                overlay.id = 'cloud-notif-preprompt';
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.55);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+
+                const card = document.createElement('div');
+                card.style.cssText = 'width:100%;max-width:340px;background:#ffffff;border-radius:16px;padding:18px 16px 16px;box-shadow:0 20px 45px rgba(15,23,42,0.28);color:#0f172a;font-family:inherit;text-align:left;box-sizing:border-box;';
+                card.innerHTML = `
+                    <div style="font-size:16px;font-weight:800;margin-bottom:8px;display:flex;align-items:center;gap:6px;">
+                        <span>🔔</span><span>開啟驗證碼背景推播？</span>
+                    </div>
+                    <div style="font-size:13px;line-height:1.65;color:#334155;margin-bottom:10px;">
+                        開啟後，在遊戲內按「發送驗證碼」時，手機頂部會<b>直接跳出 4 位數驗證碼橫幅</b>，不用切回網頁就能直接照打！
+                    </div>
+                    <div style="font-size:11.5px;line-height:1.5;color:#64748b;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;margin-bottom:14px;">
+                        💡 下一步請點系統視窗的「<b>允許</b>」（若點「不允許」，之後需到手機設定才能重新開啟）。
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:8px;">
+                        <button type="button" id="cloud-notif-preprompt-allow" style="width:100%;padding:10px 12px;border:none;border-radius:10px;background:#0284c7;color:#ffffff;font-size:13.5px;font-weight:800;cursor:pointer;">🔔 開啟通知並繼續</button>
+                        <button type="button" id="cloud-notif-preprompt-skip" style="width:100%;padding:8px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;color:#475569;font-size:12.5px;font-weight:700;cursor:pointer;">先不要，直接開始</button>
+                    </div>
+                `;
+                overlay.appendChild(card);
+                document.body.appendChild(overlay);
+
+                const allowBtn = card.querySelector('#cloud-notif-preprompt-allow');
+                const skipBtn = card.querySelector('#cloud-notif-preprompt-skip');
+
+                allowBtn.addEventListener('click', () => {
+                    allowBtn.disabled = true;
+                    allowBtn.textContent = '⏳ 等待系統授權...';
+                    // 直接在按鈕點擊手勢內同步觸發系統授權，確保 iOS 100% 放行
+                    let reqPromise;
+                    try {
+                        reqPromise = Notification.requestPermission();
+                    } catch (e) {
+                        overlay.remove();
+                        resolve('error');
+                        return;
+                    }
+                    Promise.resolve(reqPromise).then(perm => {
+                        overlay.remove();
+                        resolve(perm);
+                    }).catch(() => {
+                        overlay.remove();
+                        resolve('error');
+                    });
+                });
+
+                skipBtn.addEventListener('click', () => {
+                    try { sessionStorage.setItem('pikmin_notif_preprompt_dismissed', '1'); } catch (e) {}
+                    overlay.remove();
+                    resolve('skipped');
+                });
+            });
+        }
+
         async function autoRequestNotificationIfDefault() {
             if (!('Notification' in window) || Notification.permission !== 'default') return;
             try {
-                log('🔔 順便為您開啟推播通知，允許後在遊戲中即可收到驗證碼橫幅...', 'log-info');
-                const perm = await Notification.requestPermission();
+                if (sessionStorage.getItem('pikmin_notif_preprompt_dismissed') === '1') return;
+            } catch (e) {}
+            try {
+                log('🔔 顯示推播通知說明視窗，允許後可在遊戲中直接收到驗證碼橫幅...', 'log-info');
+                const perm = await showNotificationPrePrompt();
                 updateNotifBtnStatus();
                 if (perm === 'granted') {
                     log('🔔 已開啟推播通知！正在同步背景推播訂閱...', 'log-success');
