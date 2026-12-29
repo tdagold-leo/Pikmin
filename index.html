@@ -1008,7 +1008,7 @@
 
                             <!-- 極速模式快捷開關列：跳過密碼步驟 + 預綁定狀態 -->
                             <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 11px;">
-                                <label class="cloud-switch" style="color: #334155; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" title="適合已將密碼釘選在剪貼簿或設定文字替代的玩家，直接跳過步驟 2">
+                                <label class="cloud-switch" style="color: #334155; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" title="適合已將密碼釘選在剪貼簿或設定 iOS 捷徑的玩家，直接跳過步驟 2">
                                     <input type="checkbox" id="cloud-v2SkipPwd">
                                     <span class="cloud-switch-track"></span>
                                     <span>⚡ 極速 2 步（跳過密碼）</span>
@@ -1024,21 +1024,23 @@
                                 </div>
                             </details>
 
-                            <!-- iOS 文字替代 / Android 釘選密碼教學（搭配極速 2 步使用） -->
+                            <!-- iOS 捷徑 / Android 釘選密碼教學（搭配極速 2 步使用） -->
                             <details style="margin-top: -2px; text-align: left;">
-                                <summary style="cursor: pointer; font-size: 11px; color: #64748b; text-align: center; outline: none; user-select: none;">📱 如何免切回複製密碼？<span style="color:#0284c7; font-weight:700;">(iOS 文字替代教學)</span></summary>
+                                <summary style="cursor: pointer; font-size: 11px; color: #64748b; text-align: center; outline: none; user-select: none;">📱 如何免切回複製密碼？<span style="color:#0284c7; font-weight:700;">(iOS 捷徑 / Android 釘選教學)</span></summary>
                                 <div style="margin-top: 8px; font-size: 11.5px; color: #334155; line-height: 1.75; background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 12px; border-radius: 10px;">
-                                    <div style="font-weight: 800; color: #0f172a; margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between; gap: 6px;">
-                                        <span>🍎 iPhone / iPad「文字替代」設定</span>
+                                    <div style="font-weight: 800; color: #0f172a; margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;">
+                                        <span>🍎 iOS「捷徑」一鍵複製密碼</span>
                                         <button type="button" id="cloud-v2GuideCopyPwdBtn" style="font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 6px; border: 1px solid #bae6fd; background: #e0f2fe; color: #0369a1; cursor: pointer; white-space: nowrap;">📋 複製密碼去設定</button>
                                     </div>
-                                    <div>1. 開啟 iPhone「<b>設定</b>」➔「<b>一般</b>」➔「<b>鍵盤</b>」➔「<b>文字替代</b>」</div>
-                                    <div>2. 點右上角「<b>＋</b>」新增一筆：</div>
-                                    <div style="padding-left: 12px; color: #0369a1;">• <b>字詞</b>：貼上你的密碼（例如 <code style="background:#e2e8f0; padding:1px 4px; border-radius:4px; color:#0f172a;">Pikmin123!@</code>）</div>
-                                    <div style="padding-left: 12px; color: #0369a1;">• <b>輸入碼</b>：設定 2 碼快捷（例如 <code style="background:#e2e8f0; padding:1px 4px; border-radius:4px; color:#0f172a;">pp</code>）</div>
-                                    <div>3. 儲存後，在遊戲密碼欄輸入 <code style="background:#e2e8f0; padding:1px 4px; border-radius:4px; color:#0f172a;">pp</code> 再點候選字（或按空白鍵），就會自動變成完整密碼！</div>
+                                    <div>1. 開啟 iPhone「<b>捷徑</b>」App ➔ 點右上角「<b>＋</b>」新增</div>
+                                    <div>2. 搜尋加入「<b>文字</b>」並貼上密碼 ➔ 再加入「<b>拷貝到剪貼簿</b>」並命名儲存</div>
+                                    <div>3. 綁定快速觸發（3 選 1，觸發時不會切畫面）：</div>
+                                    <div style="padding-left: 12px; color: #0369a1;">• <b>背面輕點</b>：設定 ➔ 輔助使用 ➔ 觸控 ➔ 背面輕點（點兩下）</div>
+                                    <div style="padding-left: 12px; color: #0369a1;">• <b>小白點</b>：設定 ➔ 輔助使用 ➔ 觸控 ➔ 輔助觸控（點兩下／長按）</div>
+                                    <div style="padding-left: 12px; color: #0369a1;">• <b>動作按鈕</b>（15 Pro 以上）：設定 ➔ 動作按鈕 ➔ 捷徑</div>
+                                    <div>4. 在遊戲貼完信箱後觸發捷徑，直接點密碼欄「<b>貼上</b>」即可！（註：iOS 密碼欄會停用「文字替代」，改用捷徑最穩）</div>
                                     <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #cbd5e1; color: #475569;">
-                                        🤖 <b>Android 技巧</b>：先複製一次密碼，開啟鍵盤剪貼簿長按該密碼點「📌 釘選」，搭配上方「⚡ 極速 2 步」即可全程免切回複製密碼。
+                                        🤖 <b>Android 技巧</b>：先複製一次密碼，開啟鍵盤剪貼簿（Gboard / 三星鍵盤等）長按該密碼點「📌 釘選」，搭配上方「⚡ 極速 2 步」即可直接在密碼欄一鍵貼上、免切回複製。
                                     </div>
                                 </div>
                             </details>
@@ -2601,8 +2603,8 @@
     </div>
 
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script>const APP_VERSION = "2026.12.29.0133";</script>
-    <script defer src="js/main.js?v=202612290133"></script>
+    <script>const APP_VERSION = "2026.12.29.2049";</script>
+    <script defer src="js/main.js?v=202612292049"></script>
     <script defer src="js/autofill.js?v=202612290133"></script>
 </body>
 </html>
