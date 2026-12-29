@@ -15354,7 +15354,7 @@ const distKey = `${cityName}__${distName}`;
 
         // 註冊 Service Worker (支援 iOS PWA / Android Chrome 背景推播)
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('sw.js?v=202612292115').catch(err => {
+            navigator.serviceWorker.register('sw.js?v=202612292151').catch(err => {
                 console.warn('ServiceWorker registration failed:', err);
             });
         }
@@ -15492,16 +15492,45 @@ const distKey = `${cityName}__${distName}`;
                 return;
             }
 
-            Notification.requestPermission().then(async permission => {
+            // 已開啟時立即給予視覺回饋並直接發測試通知，不阻塞等待雲端訂閱
+            if (Notification.permission === 'granted') {
+                if (enableNotifBtn) {
+                    enableNotifBtn.textContent = '🔔 已發送測試通知！';
+                    setTimeout(updateNotifBtnStatus, 1500);
+                }
+                pushCodeNotification('TEST', '🎉 通知功能正常！驗證碼將會像這樣推播給您。');
+                ensureWebPushSubscription().then(sub => {
+                    if (sub) log('☁️ 雲端背景推播訂閱正常 ✓', 'log-success');
+                });
+                return;
+            }
+
+            Notification.requestPermission().then(permission => {
                 updateNotifBtnStatus();
                 if (permission === 'granted') {
-                    await ensureWebPushSubscription();
                     log('🔔 已成功啟用系統推播通知！驗證碼送達時將直接彈出於螢幕頂部。', 'log-success');
                     pushCodeNotification('TEST', '🎉 通知功能已啟用！驗證碼將會像這樣推播給您。');
+                    ensureWebPushSubscription().then(sub => {
+                        if (sub) log('☁️ 雲端背景推播已就緒！在遊戲中也能收到驗證碼橫幅。', 'log-success');
+                    });
                 } else {
                     log('⚠️ 未允許通知權限', 'log-error');
                 }
             });
+        }
+
+        // 開始產生免洗帳號時，若尚未詢問過通知權限（default），順便自動請求一次
+        async function autoRequestNotificationIfDefault() {
+            if (!('Notification' in window) || Notification.permission !== 'default') return;
+            try {
+                log('🔔 順便為您開啟推播通知，允許後在遊戲中即可收到驗證碼橫幅...', 'log-info');
+                const perm = await Notification.requestPermission();
+                updateNotifBtnStatus();
+                if (perm === 'granted') {
+                    log('🔔 已開啟推播通知！正在同步背景推播訂閱...', 'log-success');
+                    await Promise.race([ensureWebPushSubscription(), sleep(1500)]);
+                }
+            } catch (e) {}
         }
         if (enableNotifBtn) {
             updateNotifBtnStatus();
@@ -15560,8 +15589,8 @@ const distKey = `${cityName}__${distName}`;
             const bodyText = customBody || `驗證碼：${code}（點此返回遊戲或自動複製）`;
             const options = {
                 body: bodyText,
-                icon: 'https://cdn-icons-png.flaticon.com/512/888/888879.png',
-                badge: 'https://cdn-icons-png.flaticon.com/512/888/888879.png',
+                icon: 'img/icon-192.png',
+                badge: 'img/icon-192.png',
                 tag: 'pikmin-code-' + (code === 'TEST' ? 'test' : Date.now()),
                 renotify: true,
                 requireInteraction: true,
@@ -16580,7 +16609,9 @@ const distKey = `${cityName}__${distName}`;
             if (emailDisplay) emailDisplay.textContent = address;
             if (emailBox) emailBox.classList.add('active');
             
-            if ('Notification' in window && Notification.permission !== 'granted') {
+            if ('Notification' in window && Notification.permission === 'default') {
+                await autoRequestNotificationIfDefault();
+            } else if ('Notification' in window && Notification.permission !== 'granted') {
                 log('💡 提示：建議先點「🔔 啟用推播通知」按鈕，再開始流程，以確保收到驗證碼提醒。');
             }
 
@@ -17079,8 +17110,13 @@ const distKey = `${cityName}__${distName}`;
                 updateV2PrebindBadge('idle');
 
                 currentGeneratedEmail = address;
-                // 0 毫秒同步複製 + 同步開啟遊戲（完全在點擊手勢內完成，iOS Safari 100% 不攔截）
+                // 0 毫秒同步複製（完全在點擊手勢內完成，iOS Safari 100% 不攔截）
                 copyToClipboard(address);
+                // 僅首次尚未詢問通知權限時順便彈出授權視窗；已授權/拒絕時 0 延遲直接瞬開
+                if ('Notification' in window && Notification.permission === 'default') {
+                    await autoRequestNotificationIfDefault();
+                    if (myRunId !== currentRunId) return;
+                }
                 saveMailSession(address, token);
                 addMailHistory(address);
                 log(`⚡ [0 秒瞬開] 已複製預熱信箱：${address}`, 'log-success');
@@ -17105,6 +17141,10 @@ const distKey = `${cityName}__${distName}`;
             currentGeneratedEmail = address;
             copyToClipboard(address);
             log(`📋 已同步複製預備信箱：${address}`, 'log-success');
+            if ('Notification' in window && Notification.permission === 'default') {
+                await autoRequestNotificationIfDefault();
+                if (myRunId !== currentRunId) return;
+            }
 
             try {
                 let sidToken = prewarmedGmToken;

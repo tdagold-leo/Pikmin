@@ -20,8 +20,8 @@ self.addEventListener('push', (event) => {
     const title = payload.title || (code ? `🍄 Pikmin 驗證碼：${code}` : '🍄 Pikmin 通知');
     const options = {
         body: payload.body || (code ? `驗證碼：${code}（點此返回遊戲或複製）` : '收到新通知'),
-        icon: 'https://cdn-icons-png.flaticon.com/512/888/888879.png',
-        badge: 'https://cdn-icons-png.flaticon.com/512/888/888879.png',
+        icon: 'img/icon-192.png',
+        badge: 'img/icon-192.png',
         tag: 'pikmin-code-' + (code || Date.now()),
         renotify: true,
         requireInteraction: true,
