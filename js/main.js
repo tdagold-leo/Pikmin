@@ -15360,7 +15360,7 @@ const distKey = `${cityName}__${distName}`;
         }
 
         // 雲端背景代收與 Web Push Worker（填入部署後的 Cloudflare Worker 網址即可啟用背景橫幅推播）
-        const CLOUD_PUSH_WORKER_URL = '';
+        const CLOUD_PUSH_WORKER_URL = 'https://pikmin-push-watcher.tdagold.workers.dev';
         let cachedPushSubscription = null;
         let cachedVapidPublicKey = null;
 
