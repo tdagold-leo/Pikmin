@@ -1,0 +1,15 @@
+name = "pikmin-push-watcher"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://tdagold-leo.github.io"
+VAPID_SUBJECT = "mailto:pikmin-tracker@example.com"
+
+[[durable_objects.bindings]]
+name = "MAIL_WATCHER"
+class_name = "MailWatcher"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MailWatcher"]

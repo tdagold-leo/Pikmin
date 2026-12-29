@@ -15352,11 +15352,101 @@ const distKey = `${cityName}__${distName}`;
             }
         }
 
-        // 註冊 Service Worker (支援 Android Chrome 手機推播)
+        // 註冊 Service Worker (支援 iOS PWA / Android Chrome 背景推播)
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('sw.js?v=202610230026').catch(err => {
+            navigator.serviceWorker.register('sw.js?v=202612292115').catch(err => {
                 console.warn('ServiceWorker registration failed:', err);
             });
+        }
+
+        // 雲端背景代收與 Web Push Worker（填入部署後的 Cloudflare Worker 網址即可啟用背景橫幅推播）
+        const CLOUD_PUSH_WORKER_URL = '';
+        let cachedPushSubscription = null;
+        let cachedVapidPublicKey = null;
+
+        function getCloudPushWorkerUrl() {
+            try {
+                const override = localStorage.getItem('pikmin_push_worker_url');
+                if (override && override.startsWith('https://')) return override.replace(/\/+$/, '');
+            } catch(e) {}
+            return CLOUD_PUSH_WORKER_URL ? CLOUD_PUSH_WORKER_URL.replace(/\/+$/, '') : '';
+        }
+
+        function urlBase64ToUint8Array(base64String) {
+            const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+            const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+            const rawData = atob(base64);
+            const outputArray = new Uint8Array(rawData.length);
+            for (let i = 0; i < rawData.length; i++) outputArray[i] = rawData.charCodeAt(i);
+            return outputArray;
+        }
+
+        async function ensureWebPushSubscription() {
+            const workerUrl = getCloudPushWorkerUrl();
+            if (!workerUrl) return null;
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
+            if (!('Notification' in window) || Notification.permission !== 'granted') return null;
+
+            try {
+                const reg = await navigator.serviceWorker.ready;
+                if (!reg || !reg.pushManager) return null;
+
+                let sub = await reg.pushManager.getSubscription();
+                if (!sub) {
+                    if (!cachedVapidPublicKey) {
+                        const res = await fetch(`${workerUrl}/vapid-public-key`);
+                        if (!res.ok) return null;
+                        const data = await res.json();
+                        cachedVapidPublicKey = data && data.publicKey ? data.publicKey : null;
+                    }
+                    if (!cachedVapidPublicKey) return null;
+                    sub = await reg.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: urlBase64ToUint8Array(cachedVapidPublicKey)
+                    });
+                }
+                cachedPushSubscription = sub ? sub.toJSON() : null;
+                return cachedPushSubscription;
+            } catch (e) {
+                console.warn('Web Push subscribe error:', e);
+                return null;
+            }
+        }
+
+        async function startCloudPushWatch(sidToken) {
+            const workerUrl = getCloudPushWorkerUrl();
+            if (!workerUrl || !sidToken) return;
+            try {
+                const sub = cachedPushSubscription || await ensureWebPushSubscription();
+                if (!sub || !sub.endpoint) return;
+                const targetUrl = activeSessionLink || (openPikminBtn ? openPikminBtn.href : '');
+                fetch(`${workerUrl}/watch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sid_token: sidToken,
+                        subscription: sub,
+                        url: targetUrl
+                    }),
+                    keepalive: true
+                }).catch(() => {});
+            } catch (e) {}
+        }
+
+        function cancelCloudPushWatch(sidToken) {
+            const workerUrl = getCloudPushWorkerUrl();
+            if (!workerUrl || !sidToken) return;
+            fetch(`${workerUrl}/cancel`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sid_token: sidToken }),
+                keepalive: true
+            }).catch(() => {});
+        }
+
+        // 若已授權通知且有設定 Worker，啟動時靜默預先取得 Web Push 訂閱
+        if ('Notification' in window && Notification.permission === 'granted') {
+            setTimeout(() => { ensureWebPushSubscription(); }, 1200);
         }
 
         // 更新通知按鈕 UI 狀態
@@ -15402,9 +15492,10 @@ const distKey = `${cityName}__${distName}`;
                 return;
             }
 
-            Notification.requestPermission().then(permission => {
+            Notification.requestPermission().then(async permission => {
                 updateNotifBtnStatus();
                 if (permission === 'granted') {
+                    await ensureWebPushSubscription();
                     log('🔔 已成功啟用系統推播通知！驗證碼送達時將直接彈出於螢幕頂部。', 'log-success');
                     pushCodeNotification('TEST', '🎉 通知功能已啟用！驗證碼將會像這樣推播給您。');
                 } else {
@@ -16180,6 +16271,7 @@ const distKey = `${cityName}__${distName}`;
             try {
                 localStorage.setItem('pikmin_mail_session', JSON.stringify(session));
             } catch(e) {}
+            startCloudPushWatch(token);
         }
 
         function getMailSession() {
@@ -16398,6 +16490,9 @@ const distKey = `${cityName}__${distName}`;
         function handleCodeReceived(verificationCode) {
             if (latestReceivedCode === verificationCode) return; // 避免重複觸發
             latestReceivedCode = verificationCode;
+            if (activePollingSession && activePollingSession.token) {
+                cancelCloudPushWatch(activePollingSession.token);
+            }
             
             log(`✅ 成功取得任天堂驗證碼：${verificationCode}`, 'log-success');
             if (currentGeneratedEmail) updateMailHistoryCode(currentGeneratedEmail, verificationCode);
