@@ -19731,7 +19731,7 @@ function syncPostcardUiVersionDOM() {
     const lblEl = document.getElementById('pc-ui-ver-label');
     const btnEl = document.getElementById('pc-ui-ver-toggle-btn');
     if (v1El) v1El.style.display = isV2 ? 'none' : '';
-    if (v2El) v2El.style.display = isV2 ? 'flex' : 'none';
+    if (v2El) v2El.style.display = isV2 ? 'block' : 'none';
     if (barEl) barEl.classList.toggle('is-v2', isV2);
     if (lblEl) lblEl.textContent = isV2 ? '🎄✨ Merry Christmas · 深藍聖誕圖鑑 (v2) ✨❄️' : '📋 目前使用：舊版明信片 (v1)';
     if (btnEl) btnEl.textContent = isV2 ? '📋 切回舊版' : '🎄 切換新版聖誕圖鑑 ✨';
@@ -20506,7 +20506,7 @@ function renderPostcardV2(resetLimit = false) {
     if (cdWrap) {
         if (countdownItems.length > 0) {
             countdownItems.sort((a, b) => (a.targetTime || 0) - (b.targetTime || 0));
-            cdWrap.style.display = 'flex';
+            cdWrap.style.display = 'block';
             cdWrap.innerHTML = `<div class="pc-v2-countdown-head"><span>⏳ 倒數中明信片 (${countdownItems.length})</span><button type="button" class="pc-v2-ctrl-btn" onclick="copyCountdownPostcardCoords(this)">📋 複製倒數座標</button></div>`;
             const cdGrid = document.createElement('div');
             cdGrid.className = 'pc-v2-grid' + (pcV2State.layout === 'list' ? ' is-list' : '') + (countdownItems.length === 1 ? ' is-single-cd' : '');

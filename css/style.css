@@ -7054,9 +7054,10 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     padding: 14px;
     border: 1px solid #1e2f50;
     box-shadow: 0 10px 30px rgba(2, 6, 23, 0.35);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    display: block;
+}
+.pc-v2-shell > * + * {
+    margin-top: 10px;
 }
 .pc-v2-topbar {
     display: flex;
@@ -7354,15 +7355,14 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     border: 1px solid rgba(248, 113, 113, 0.35);
     border-radius: 12px;
     padding: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    display: block;
 }
 .pc-v2-countdown-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    margin-bottom: 8px;
     font-size: 12.5px;
     font-weight: 800;
     color: #fca5a5;
@@ -7372,6 +7372,7 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
 .pc-v2-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-auto-rows: max-content;
     gap: 14px;
 }
 .pc-v2-card {
@@ -7381,6 +7382,7 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    height: auto;
     transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
     position: relative;
 }
@@ -7395,8 +7397,6 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
 .pc-v2-img-wrap {
     position: relative;
     width: 100%;
-    aspect-ratio: 3 / 2;
-    min-height: 110px;
     flex-shrink: 0;
     background: #0a101d;
     overflow: hidden;
@@ -7404,19 +7404,18 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     align-items: center;
     justify-content: center;
 }
-@supports not (aspect-ratio: 3 / 2) {
-    .pc-v2-grid:not(.is-list) .pc-v2-img-wrap {
-        height: 0;
-        padding-top: 66.6667%;
-    }
-    .pc-v2-grid:not(.is-list) .pc-v2-img,
-    .pc-v2-grid:not(.is-list) .pc-v2-img-empty {
-        position: absolute;
-        top: 0;
-        right: 0;
-        bottom: 0;
-        left: 0;
-    }
+.pc-v2-grid:not(.is-list) .pc-v2-img-wrap {
+    display: block;
+    height: 0;
+    padding-top: 66.6667%;
+}
+.pc-v2-grid:not(.is-list) .pc-v2-img,
+.pc-v2-grid:not(.is-list) .pc-v2-img-empty {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
 }
 .pc-v2-img {
     width: 100%;
@@ -9509,8 +9508,10 @@ body.pc-v2-active .xmas-bgm-btn.is-playing {
     /* 3. 新版明信片控制區大瘦身：預設只留「類型列」+「搜尋與篩選鈕」兩排！ */
     .pc-v2-shell {
         padding: 7px 6px !important;
-        gap: 6px !important;
         border-radius: 12px !important;
+    }
+    .pc-v2-shell > * + * {
+        margin-top: 6px;
     }
     .pc-v2-topbar {
         gap: 6px !important;
