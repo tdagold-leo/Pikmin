@@ -2031,6 +2031,7 @@ auth.onAuthStateChanged(function(user) {
             if (!m || m.style.display !== 'flex' || currentMode !== 'postcard' || !ae || !ae.checked || (dm && dm.style.display === 'flex')) {
                 return 'abort';
             }
+            if (window._pcHasNearSameTypeDup) return 'dup_pause';
             if (window._pcUploadingNow || _isAddingPostcard) return 'wait';
             const cVal = extractCoordsFromAnyText(document.getElementById('post-coords')?.value.trim() || '');
             const countryVal = (document.getElementById('post-country')?.value || '').trim();
@@ -2040,6 +2041,10 @@ auth.onAuthStateChanged(function(user) {
         };
 
         const initial = checkAndSubmit();
+        if (initial === 'dup_pause') {
+            showBanner('<div style="color:#b91c1c; font-weight:800; font-size:11.5px; margin-bottom:2px;">⚠️ 同座標已有同種類明信片，已暫停自動送出；請在下方選擇「舊版轉絕版並新增」或「覆蓋更新此卡」</div>');
+            return false;
+        }
         if (initial === 'ready') {
             showBanner('<div style="color:#0284c7; font-weight:800; font-size:12px; margin-bottom:2px;">⚡ 國家與城市已辨識完成，即將自動送出...</div>');
             setTimeout(() => {
@@ -2057,9 +2062,12 @@ auth.onAuthStateChanged(function(user) {
         const startTs = Date.now();
         window._pcAutoSubmitPollTimer = setInterval(() => {
             const st = checkAndSubmit();
-            if (st === 'abort') {
+            if (st === 'abort' || st === 'dup_pause') {
                 clearInterval(window._pcAutoSubmitPollTimer);
                 window._pcAutoSubmitPollTimer = null;
+                if (st === 'dup_pause') {
+                    showBanner('<div style="color:#b91c1c; font-weight:800; font-size:11.5px; margin-bottom:2px;">⚠️ 同座標已有同種類明信片，已暫停自動送出；請在下方選擇「舊版轉絕版並新增」或「覆蓋更新此卡」</div>');
+                }
                 return;
             }
             if (st === 'ready') {
@@ -2579,21 +2587,43 @@ auth.onAuthStateChanged(function(user) {
             if (countryInputId === 'post-country' && Array.isArray(postcardList)) {
                 const candEl = document.getElementById('post-coords-candidates');
                 const latNum = parseFloat(lat), lonNum = parseFloat(lon);
+                const curPostType = toTW(document.getElementById('post-type')?.value || '菇').trim().toLowerCase();
                 const nearDups = postcardList.filter(pc => {
                     if (!pc || pc.discontinued || !pc.coords) return false;
                     const cObj = parseLatLonObj(pc.coords);
                     if (!cObj) return false;
                     return getDistanceFromLatLonInKm(latNum, lonNum, cObj.lat, cObj.lon) <= 0.03;
                 });
+                window._pcHasNearSameTypeDup = nearDups.some(d => toTW(String(d.type || '菇')).trim().toLowerCase() === curPostType);
                 if (candEl) {
                     if (nearDups.length > 0) {
                         candEl.style.display = 'flex';
                         candEl.innerHTML = nearDups.map(d => {
                             const loc = [d.country, d.city].filter(Boolean).join(' · ');
-                            const prov = d.provider ? ` (發表者：${escapeHtml(d.provider)})` : '';
-                            return `<div style="background:#fef2f2; border:1.5px solid #f87171; color:#b91c1c; padding:6px 8px; border-radius:8px; font-size:11.5px; font-weight:800; line-height:1.4;">⚠️ 此座標 (30m內) 已存在明信片：【${escapeHtml(d.type || '菇')}】${escapeHtml(d.name || '未命名')}${prov} — 🌍 ${escapeHtml(loc || '未知')}</div>`;
+                            const prov = d.provider ? ` (${escapeHtml(d.provider)})` : '';
+                            const safeId = String(d.id || '').replace(/'/g, "\\'");
+                            const hasImg = d.image && d.image !== '無圖片' && String(d.image).startsWith('http');
+                            const thumbHtml = hasImg
+                                ? `<img src="${escapeHtml(d.image)}" onclick="openImageLightbox(this.src)" title="點擊放大舊圖對照" style="width:48px; height:48px; object-fit:cover; border-radius:6px; border:1px solid #fca5a5; flex-shrink:0; cursor:zoom-in; background:#fff;">`
+                                : `<div style="width:48px; height:48px; border-radius:6px; border:1px dashed #fca5a5; background:#fff; color:#94a3b8; font-size:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">無圖</div>`;
+                            const tagText = d.tag ? `<div style="font-size:10.5px; color:#7f1d1d; font-weight:600; margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">🏷️ ${escapeHtml(d.tag)}</div>` : '';
+                            return `
+                                <div style="background:#fef2f2; border:1.5px solid #f87171; color:#991b1b; padding:7px 8px; border-radius:9px; font-size:11.5px; line-height:1.35;">
+                                    <div style="display:flex; gap:8px; align-items:center;">
+                                        ${thumbHtml}
+                                        <div style="flex:1; min-width:0;">
+                                            <div style="font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">⚠️ 30m內已有【${escapeHtml(d.type || '菇')}】${escapeHtml(d.name || '未命名')}${prov}</div>
+                                            <div style="font-size:10.5px; color:#b91c1c; font-weight:700; margin-top:1px;">🌍 ${escapeHtml(loc || '未知')}</div>
+                                            ${tagText}
+                                        </div>
+                                    </div>
+                                    <div style="display:flex; gap:6px; margin-top:6px;">
+                                        <button type="button" onclick="triggerPostcardDupAction('${safeId}', 'replace_discontinue', event)" style="flex:1; background:linear-gradient(135deg,#0284c7,#2563eb); color:#fff; border:none; border-radius:6px; padding:5px 6px; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap;">🔄 舊版轉絕版並新增</button>
+                                        <button type="button" onclick="triggerPostcardDupAction('${safeId}', 'overwrite_old', event)" style="flex:1; background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:none; border-radius:6px; padding:5px 6px; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap;">✏️ 覆蓋更新此卡</button>
+                                    </div>
+                                </div>`;
                         }).join('');
-                    } else if (candEl.innerHTML.includes('此座標 (30m內) 已存在明信片')) {
+                    } else if (candEl.innerHTML.includes('30m內已有') || candEl.innerHTML.includes('此座標 (30m內) 已存在明信片')) {
                         candEl.style.display = 'none';
                         candEl.innerHTML = '';
                     }
@@ -6771,12 +6801,24 @@ auth.onAuthStateChanged(function(user) {
         if (tzHint) tzHint.innerText = '';
         const cityCand = document.getElementById('post-city-candidates');
         if (cityCand) { cityCand.innerHTML = ''; cityCand.style.display = 'none'; }
+        const coordsCand = document.getElementById('post-coords-candidates');
+        if (coordsCand) { coordsCand.innerHTML = ''; coordsCand.style.display = 'none'; }
+        window._pcHasNearSameTypeDup = false;
+        window._pcPendingDupAction = null;
         const ocrRes = document.getElementById('post-ocr-result');
         if (ocrRes) { ocrRes.style.display = 'none'; ocrRes.innerHTML = ''; }
         const moreDet = document.getElementById('post-more-details');
         if (moreDet) moreDet.open = false;
         updatePostMoreBadge();
     }
+
+    // 新增視窗偵測到同座標舊卡時的快捷動作：舊版轉絕版並新增 / 覆蓋更新舊卡
+    window.triggerPostcardDupAction = function(targetId, action, e) {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        if (!targetId || !action) return;
+        window._pcPendingDupAction = { targetId, action };
+        addItem();
+    };
 
     function renderPostcardBatchQueue() {
         const bar = document.getElementById('post-batch-queue-bar');
@@ -7610,7 +7652,14 @@ auth.onAuthStateChanged(function(user) {
                 } catch (e) {}
             }
 
-            if (matchedDup) {
+            const pendingDupAct = window._pcPendingDupAction;
+            window._pcPendingDupAction = null;
+            let dupAction = pendingDupAct ? pendingDupAct.action : null;
+            let targetOldCard = (pendingDupAct && pendingDupAct.targetId)
+                ? (postcardList.find(p => p && p.id === pendingDupAct.targetId) || null)
+                : null;
+
+            if (!dupAction && matchedDup) {
                 const dup = matchedDup;
                 const newImg = newImgUrl;
                 const newText = (nameEl.value.trim() || '未命名') + ' - ' + ([processedCountry, processedCity].filter(Boolean).join(' · ') || '未知');
@@ -7629,6 +7678,10 @@ auth.onAuthStateChanged(function(user) {
                 });
                 
                 if (!proceed) return;
+                if (proceed === 'replace_discontinue' || proceed === 'overwrite_old') {
+                    dupAction = proceed;
+                    targetOldCard = dup;
+                }
             }
 
             let pushData = {
@@ -7662,18 +7715,45 @@ auth.onAuthStateChanged(function(user) {
                 pushData.sgCooldown = (cdEl && cdEl.value === 'custom') ? (cdCustomEl && cdCustomEl.value ? String(parseInt(cdCustomEl.value, 10)) : '') : (cdEl ? cdEl.value : '');
                 // sgLast 不寫入共享資料庫，由個人記錄管理
             }
-            const newRef = dbRef('postcards').push(pushData);
+
             const postLastEl = document.getElementById('post-sg-last');
             const postLastVal = postLastEl ? postLastEl.value.trim() : '';
-            if (newRef && newRef.key && postLastVal) {
-                try {
-                    let personal = JSON.parse(localStorage.getItem('pikmin_sgLast_map') || '{}');
-                    personal[newRef.key] = postLastVal;
-                    localStorage.setItem('pikmin_sgLast_map', JSON.stringify(personal));
-                    if (typeof currentSyncId !== 'undefined' && currentSyncId) {
-                        dbRef('user_sg_last/' + currentSyncId).update({ [newRef.key]: postLastVal });
-                    }
-                } catch(e) {}
+
+            if (dupAction === 'overwrite_old' && targetOldCard && targetOldCard.id) {
+                // 覆蓋更新既有卡片：僅更新表單上有填寫的欄位，留空欄位保留舊卡原值
+                const updates = {};
+                if (pushData.type) updates.type = pushData.type;
+                if (pushData.name) updates.name = pushData.name;
+                if (pushData.subname) updates.subname = pushData.subname;
+                if (pushData.coords) updates.coords = pushData.coords;
+                if (pushData.country) updates.country = pushData.country;
+                if (pushData.city) updates.city = pushData.city;
+                if (pushData.district) updates.district = pushData.district;
+                if (pushData.tag) updates.tag = pushData.tag;
+                if (pushData.auth) updates.auth = pushData.auth;
+                if (pushData.note) updates.note = pushData.note;
+                if (pushData.image && pushData.image !== '無圖片') updates.image = pushData.image;
+                await dbRef('postcards/' + targetOldCard.id).update(updates);
+            } else {
+                if (dupAction === 'replace_discontinue' && targetOldCard && targetOldCard.id) {
+                    // 舊版轉絕版並新增新版：留空的地點與標籤自動繼承舊卡，舊卡標記為絕版
+                    if (!pushData.country && targetOldCard.country) pushData.country = targetOldCard.country;
+                    if (!pushData.city && targetOldCard.city) pushData.city = targetOldCard.city;
+                    if (!pushData.district && targetOldCard.district) pushData.district = targetOldCard.district;
+                    if (!pushData.tag && targetOldCard.tag) pushData.tag = targetOldCard.tag;
+                    await dbRef('postcards/' + targetOldCard.id).update({ discontinued: true });
+                }
+                const newRef = dbRef('postcards').push(pushData);
+                if (newRef && newRef.key && postLastVal) {
+                    try {
+                        let personal = JSON.parse(localStorage.getItem('pikmin_sgLast_map') || '{}');
+                        personal[newRef.key] = postLastVal;
+                        localStorage.setItem('pikmin_sgLast_map', JSON.stringify(personal));
+                        if (typeof currentSyncId !== 'undefined' && currentSyncId) {
+                            dbRef('user_sg_last/' + currentSyncId).update({ [newRef.key]: postLastVal });
+                        }
+                    } catch(e) {}
+                }
             }
             if (postLastEl) postLastEl.value = '';
             resetPostcardAddFormFields();

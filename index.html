@@ -2400,10 +2400,14 @@
                         <div id="dup-old-text" style="font-size:11px; text-align:center; margin-top:5px; color:#333; font-weight:bold;"></div>
                     </div>
                 </div>
-                <div style="text-align:center; font-size:12px; margin-top:12px; color:#4b5563; font-weight:bold;">確定還是要繼續新增嗎？</div>
-                <div style="display:flex; gap:10px; margin-top:10px;">
-                    <button class="btn-sm btn-danger btn-block" onclick="closeModal('dup-modal'); window._dupResolve && window._dupResolve(false);" style="flex:1; border-radius:8px; padding:10px;">❌ 取消新增</button>
-                    <button class="btn-sm btn-primary btn-block" onclick="closeModal('dup-modal'); window._dupResolve && window._dupResolve(true);" style="flex:1; border-radius:8px; padding:10px;">✅ 繼續新增</button>
+                <div style="text-align:center; font-size:12px; margin-top:10px; color:#4b5563; font-weight:bold;">請選擇要如何處理這張同座標／重複明信片：</div>
+                <div style="display:flex; gap:8px; margin-top:8px;">
+                    <button type="button" class="btn-sm btn-block" onclick="closeModal('dup-modal'); window._dupResolve && window._dupResolve('replace_discontinue');" style="flex:1; border-radius:8px; padding:9px 6px; background:linear-gradient(135deg,#0284c7,#2563eb); color:#fff; border:none; font-weight:800; font-size:12px; cursor:pointer;">🔄 舊版轉絕版並新增</button>
+                    <button type="button" class="btn-sm btn-block" onclick="closeModal('dup-modal'); window._dupResolve && window._dupResolve('overwrite_old');" style="flex:1; border-radius:8px; padding:9px 6px; background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:none; font-weight:800; font-size:12px; cursor:pointer;">✏️ 覆蓋更新舊卡</button>
+                </div>
+                <div style="display:flex; gap:8px; margin-top:8px;">
+                    <button type="button" class="btn-sm btn-danger btn-block" onclick="closeModal('dup-modal'); window._dupResolve && window._dupResolve(false);" style="flex:1; border-radius:8px; padding:8px 6px; font-size:12px;">❌ 取消新增</button>
+                    <button type="button" class="btn-sm btn-primary btn-block" onclick="closeModal('dup-modal'); window._dupResolve && window._dupResolve('keep_both');" style="flex:1; border-radius:8px; padding:8px 6px; font-size:12px;">➕ 仍要並存新增</button>
                 </div>
             </div>
         </div>
@@ -2603,8 +2607,8 @@
     </div>
 
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script>const APP_VERSION = "2026.12.30.1849";</script>
-    <script defer src="js/main.js?v=202612301849"></script>
+    <script>const APP_VERSION = "2026.12.31.0202";</script>
+    <script defer src="js/main.js?v=202612310202"></script>
     <script defer src="js/autofill.js?v=202612290133"></script>
 </body>
 </html>
