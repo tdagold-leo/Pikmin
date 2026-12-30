@@ -2358,17 +2358,12 @@
                     </div>
                 </details>
                 <div style="display:flex; gap:6px; margin-top:8px; align-items:center;">
-                    <button type="button" id="edit-post-discontinued-btn"
-                        onclick="window._editDiscontinued = !window._editDiscontinued; this.style.background = window._editDiscontinued ? '#fef2f2' : ''; this.style.color = window._editDiscontinued ? '#dc2626' : 'var(--text-muted)'; this.style.borderColor = window._editDiscontinued ? '#f87171' : '#d1d5db'; this.innerHTML = window._editDiscontinued ? '📦 絕版 ✓' : '📦 絕版';"
-                        style="flex:1; padding:7px 10px; border-radius:8px; border:1.5px dashed #d1d5db; background:var(--card-bg); color:var(--text-muted); font-size:12px; font-weight:700; cursor:pointer; transition:all 0.2s; white-space:nowrap; text-align:center;">
-                        📦 絕版
+                    <button type="button" id="edit-post-new-version-btn" onclick="handleEditPostDiscontinueOrNewVersion()" title="將原卡片保留為絕版並建立新版（若此卡已絕版則可取消絕版）"
+                        style="flex:1; padding:8px 10px; border-radius:8px; border:1px solid #38bdf8; background:linear-gradient(135deg,#0284c7,#2563eb); color:#ffffff; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap; text-align:center; transition:all 0.2s;">
+                        🔄 絕版換新圖
                     </button>
-                    <button type="button" onclick="duplicatePostcard(currentEditingTimeId); closeModal('time-modal');" style="flex:1; padding:7px 10px; border-radius:8px; border:1px solid #c7d2fe; background:#eff6ff; color:#3b82f6; font-size:12px; font-weight:700; cursor:pointer;">📋 複製</button>
+                    <button type="button" onclick="duplicatePostcard(currentEditingTimeId); closeModal('time-modal');" style="flex:1; padding:8px 10px; border-radius:8px; border:1px solid #c7d2fe; background:#eff6ff; color:#3b82f6; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap;">📋 複製</button>
                 </div>
-                <button type="button" id="edit-post-new-version-btn" onclick="convertPostcardToNewVersion()" title="將原卡片保留為絕版（舊版），並以目前表單新圖建立新版，或開啟新增視窗預填地點座標"
-                    style="width:100%; margin-top:2px; padding:8px 10px; border-radius:9px; border:1px solid #38bdf8; background:linear-gradient(135deg,#0284c7,#2563eb); color:#ffffff; font-size:12.5px; font-weight:800; cursor:pointer; box-shadow:0 2px 8px rgba(37,99,235,0.28); transition:all 0.15s;">
-                    🔄 舊版轉絕版並建新版
-                </button>
             </div>
 
             <!-- 底部操作列：儲存與刪除 (固定於底部) -->
@@ -2611,8 +2606,8 @@
     </div>
 
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script>const APP_VERSION = "2026.12.31.0247";</script>
-    <script defer src="js/main.js?v=202612310247"></script>
+    <script>const APP_VERSION = "2026.12.31.0421";</script>
+    <script defer src="js/main.js?v=202612310421"></script>
     <script defer src="js/autofill.js?v=202612290133"></script>
 </body>
 </html>

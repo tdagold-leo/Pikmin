@@ -7866,6 +7866,31 @@ auth.onAuthStateChanged(function(user) {
         });
     }
 
+    function syncEditPostNewVerBtnUI() {
+        const btn = document.getElementById('edit-post-new-version-btn');
+        if (!btn) return;
+        if (window._editDiscontinued) {
+            btn.innerHTML = '📦 取消絕版';
+            btn.style.background = '#fef2f2';
+            btn.style.color = '#dc2626';
+            btn.style.borderColor = '#f87171';
+        } else {
+            btn.innerHTML = '🔄 絕版換新圖';
+            btn.style.background = 'linear-gradient(135deg,#0284c7,#2563eb)';
+            btn.style.color = '#ffffff';
+            btn.style.borderColor = '#38bdf8';
+        }
+    }
+
+    window.handleEditPostDiscontinueOrNewVersion = function() {
+        if (window._editDiscontinued) {
+            window._editDiscontinued = false;
+            syncEditPostNewVerBtnUI();
+            return;
+        }
+        return window.convertPostcardToNewVersion();
+    };
+
     // 修改視窗：將原卡片保留為絕版（舊版）並建立新版明信片
     window.convertPostcardToNewVersion = async function() {
         if (!requireApproved('建立新版')) return;
@@ -8103,13 +8128,7 @@ auth.onAuthStateChanged(function(user) {
             
             // 初始化絕版按鈕狀態
             window._editDiscontinued = item.discontinued === true;
-            const discBtn = document.getElementById('edit-post-discontinued-btn');
-            if (discBtn) {
-                discBtn.innerHTML = window._editDiscontinued ? '📦 絕版 ✓' : '📦 絕版';
-                discBtn.style.background = window._editDiscontinued ? '#fef2f2' : '';
-                discBtn.style.color = window._editDiscontinued ? '#dc2626' : '';
-                discBtn.style.borderColor = window._editDiscontinued ? '#f87171' : '';
-            }
+            syncEditPostNewVerBtnUI();
             
             // 如果這張明信片目前沒有座標，但有圖片網址，開啟表單時自動比對本機資料庫
             if (!item.coords && imgUrl) {
