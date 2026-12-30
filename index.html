@@ -2365,6 +2365,10 @@
                     </button>
                     <button type="button" onclick="duplicatePostcard(currentEditingTimeId); closeModal('time-modal');" style="flex:1; padding:7px 10px; border-radius:8px; border:1px solid #c7d2fe; background:#eff6ff; color:#3b82f6; font-size:12px; font-weight:700; cursor:pointer;">📋 複製</button>
                 </div>
+                <button type="button" id="edit-post-new-version-btn" onclick="convertPostcardToNewVersion()" title="將原卡片保留為絕版（舊版），並以目前表單新圖建立新版，或開啟新增視窗預填地點座標"
+                    style="width:100%; margin-top:2px; padding:8px 10px; border-radius:9px; border:1px solid #38bdf8; background:linear-gradient(135deg,#0284c7,#2563eb); color:#ffffff; font-size:12.5px; font-weight:800; cursor:pointer; box-shadow:0 2px 8px rgba(37,99,235,0.28); transition:all 0.15s;">
+                    🔄 舊版轉絕版並建新版
+                </button>
             </div>
 
             <!-- 底部操作列：儲存與刪除 (固定於底部) -->
@@ -2607,8 +2611,8 @@
     </div>
 
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script>const APP_VERSION = "2026.12.31.0202";</script>
-    <script defer src="js/main.js?v=202612310202"></script>
+    <script>const APP_VERSION = "2026.12.31.0247";</script>
+    <script defer src="js/main.js?v=202612310247"></script>
     <script defer src="js/autofill.js?v=202612290133"></script>
 </body>
 </html>

@@ -7866,6 +7866,68 @@ auth.onAuthStateChanged(function(user) {
         });
     }
 
+    // 修改視窗：將原卡片保留為絕版（舊版）並建立新版明信片
+    window.convertPostcardToNewVersion = async function() {
+        if (!requireApproved('建立新版')) return;
+        const item = postcardList.find(p => p && p.id === currentEditingTimeId);
+        if (!item) return;
+
+        const formType = toTW(document.getElementById('edit-post-type')?.value || item.type || '菇');
+        const formName = (document.getElementById('edit-post-name')?.value || '').trim();
+        const formSubname = (document.getElementById('edit-post-subname')?.value || '').trim();
+        const formCoords = normalizeCoords((document.getElementById('edit-post-coords')?.value || item.coords || '').trim());
+        const locNorm = normalizeCountryAndCity(
+            document.getElementById('edit-post-country')?.value || item.country || '',
+            document.getElementById('edit-post-city')?.value || item.city || ''
+        );
+        const formDistrict = (document.getElementById('edit-post-district')?.value || item.district || '').trim();
+        const formTag = (document.getElementById('edit-post-tag')?.value || item.tag || '').trim();
+        const formAuth = (document.getElementById('edit-post-auth')?.value || '').trim();
+        const formNote = (document.getElementById('edit-post-note')?.value || '').trim();
+        const formImg = (document.getElementById('edit-post-image')?.value || '').trim();
+        const oldImg = (item.image || '').trim();
+        const hasNewImage = !!(formImg && formImg !== '無圖片' && formImg !== oldImg);
+
+        if (hasNewImage) {
+            if (!confirm(`🔄 確定將原本的「${item.name || '未命名'}」標記為絕版（保留原圖），並以目前表單的新圖建立新版現行明信片嗎？`)) return;
+            await dbRef('postcards/' + item.id).update({ discontinued: true });
+            const pushData = {
+                type: formType,
+                country: locNorm.country || item.country || '',
+                city: locNorm.city || item.city || '',
+                district: formDistrict,
+                name: formName || item.name || '',
+                subname: formSubname,
+                coords: formCoords,
+                tag: formTag,
+                image: formImg,
+                auth: formAuth,
+                note: formNote,
+                provider: currentSyncId || ''
+            };
+            dbRef('postcards').push(pushData);
+            closeModal('time-modal');
+        } else {
+            if (!confirm(`🔄 確定將「${item.name || '未命名'}」標記為絕版，並開啟新增視窗建立新版（自動預填座標與地點，請再上傳新圖）嗎？`)) return;
+            await dbRef('postcards/' + item.id).update({ discontinued: true });
+            closeModal('time-modal');
+            openAddModal();
+            const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+            setVal('post-type', formType);
+            setVal('post-name', formName || item.name || '');
+            setVal('post-subname', formSubname || item.subname || '');
+            setVal('post-coords', formCoords);
+            setVal('post-country', locNorm.country || item.country || '');
+            setVal('post-city', locNorm.city || item.city || '');
+            setVal('post-district', formDistrict);
+            setVal('post-tag', formTag);
+            setVal('post-auth', formAuth);
+            setVal('post-note', formNote);
+            setVal('post-image', '');
+            if (typeof updatePostMoreBadge === 'function') updatePostMoreBadge();
+        }
+    };
+
     function openClaimModalById(id) {
         if (!requireApproved('認領')) return;
         const item = dataList.find(i => i.id === id);
