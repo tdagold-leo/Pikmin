@@ -15543,16 +15543,24 @@ const distKey = `${cityName}__${distName}`;
         // 從 Service Worker 快取同步推播已收到的驗證碼（解決從推播輸入完切回網頁卻顯示等待超時的問題）
         async function syncCodeFromServiceWorkerCache() {
             if (latestReceivedCode || typeof caches === 'undefined') return null;
-            const session = getMailSession();
-            if (!session || !session.token) return null;
-            try {
+            // 加上逾時保護：iOS 上 Cache Storage 偶爾不回應，不可卡住後續網路檢查
+            const readCache = (async () => {
                 const cache = await caches.open('pikmin-push-state');
                 const res = await cache.match('/__pikmin_last_push__');
                 if (!res) return null;
                 const data = await res.json();
-                if (!data || !data.code) return null;
+                return { cache, data };
+            })();
+            try {
+                const hit = await Promise.race([readCache, new Promise(r => setTimeout(() => r(null), 800))]);
+                if (!hit || !hit.data || !hit.data.code) return null;
+                const { cache, data } = hit;
                 const ageMs = Date.now() - (data.time || 0);
-                if (ageMs < 15 * 60 * 1000 && (!data.sidToken || data.sidToken === session.token)) {
+                const session = getMailSession();
+                const tokenOk = !data.sidToken || !session || !session.token || data.sidToken === session.token;
+                const stateOk = currentState === 'waiting' || currentState === 'pwd_ready';
+                // 15 分鐘內且（token 相符，或目前正在等待驗證信）即採用，避免階段過期導致推播碼被丟棄
+                if (ageMs < 15 * 60 * 1000 && (tokenOk || stateOk)) {
                     await cache.delete('/__pikmin_last_push__').catch(() => {});
                     log(`☁️ 已從雲端推播同步驗證碼：${data.code}`, 'log-success');
                     handleCodeReceived(data.code, { fromPush: true });
@@ -16575,14 +16583,14 @@ const distKey = `${cityName}__${distName}`;
         }
 
         function getMailSession() {
-            if (activePollingSession && (Date.now() - activePollingSession.timestamp < 10 * 60 * 1000)) {
+            if (activePollingSession && (Date.now() - activePollingSession.timestamp < 40 * 60 * 1000)) {
                 return activePollingSession;
             }
             try {
                 const raw = localStorage.getItem('pikmin_mail_session');
                 if (raw) {
                     const session = JSON.parse(raw);
-                    if (Date.now() - session.timestamp < 10 * 60 * 1000) {
+                    if (Date.now() - session.timestamp < 40 * 60 * 1000) {
                         activePollingSession = session;
                         return session;
                     }
@@ -16723,7 +16731,13 @@ const distKey = `${cityName}__${distName}`;
         let activeCheckInboxPromise = null;
         let activeCheckInboxStartedAt = 0;
         async function checkInboxNow(forceFresh = false) {
-            if (latestReceivedCode) return latestReceivedCode;
+            if (latestReceivedCode) {
+                if (currentState === 'waiting' || currentState === 'pwd_ready') {
+                    log('🔧 已持有驗證碼但畫面未更新，強制刷新狀態...', 'log-info');
+                    setActionState('code_ready', { code: latestReceivedCode });
+                }
+                return latestReceivedCode;
+            }
 
             // 先檢查 Service Worker 快取（推播已收到的碼可 0 毫秒同步，不需等網路）
             const cachedPushCode = await syncCodeFromServiceWorkerCache();
@@ -16736,7 +16750,7 @@ const distKey = `${cityName}__${distName}`;
 
             const session = getMailSession();
             if (!session || !session.token) {
-                log('ℹ️ 目前沒有進行中的驗證信階段。請點擊第 1 步產生帳號。');
+                log('ℹ️ 驗證信階段已過期或遺失。請重新點擊「開始」產生新信箱。', 'log-error');
                 return null;
             }
 
@@ -16801,7 +16815,18 @@ const distKey = `${cityName}__${distName}`;
 
         // 處理成功取得驗證碼後的 UI、音效與複製（透過雲端推播同步時自動完成並記次 +1）
         function handleCodeReceived(verificationCode, opts = {}) {
-            if (latestReceivedCode === verificationCode) return; // 避免重複觸發
+            if (latestReceivedCode === verificationCode) {
+                // 已記錄但畫面仍停在等待中 → 補刷新 UI
+                if (currentState === 'waiting' || currentState === 'pwd_ready') {
+                    if (opts.fromPush) {
+                        finalizeActiveSessionInvite();
+                        setActionState('completed', { code: verificationCode, fromPush: true });
+                    } else {
+                        setActionState('code_ready', { code: verificationCode });
+                    }
+                }
+                return;
+            }
             latestReceivedCode = verificationCode;
             v2TimedOut = false;
             if (activePollingSession && activePollingSession.token) {
@@ -17561,7 +17586,9 @@ const distKey = `${cityName}__${distName}`;
                     v2TimedOut = false;
                     updateV2PanelUI();
                     log('🔄 [極速版] 手動立即檢查收件匣...', 'log-info');
-                    checkInboxNow(true);
+                    checkInboxNow(true).then(c => {
+                        if (!c && !latestReceivedCode) log('📭 尚未收到驗證信（若遊戲已顯示橫幅，請稍候再點一次）', 'log-info');
+                    });
                 } else if (currentState === 'code_ready') {
                     if (latestReceivedCode) {
                         copyToClipboard(latestReceivedCode);
