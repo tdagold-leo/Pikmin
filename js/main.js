@@ -2347,6 +2347,7 @@ auth.onAuthStateChanged(function(user) {
             const titleEl = document.getElementById('add-modal-title');
             if (titleEl) titleEl.innerText = currentMode === 'goldbasin' ? '🏺 新增特殊金盆' : '🖼️ 新增明信片';
             if (fPost) fPost.style.display = 'flex';
+            window._pcLockedAddType = null;
             const postAutoEl = document.getElementById('post-ocr-auto-submit');
             if (postAutoEl) postAutoEl.checked = (localStorage.getItem('pikmin_post_auto_submit') === 'yes');
             const typeEl = document.getElementById('post-type');
@@ -5750,11 +5751,15 @@ auth.onAuthStateChanged(function(user) {
                     }
 
                     if (typeField) {
-                        const detectedType = await detectPostcardTypeFromRightSide(ocrImgSrc, rightSideOcrText);
-                        if (detectedType) {
-                            typeField.value = detectedType;
-                            typeField.dispatchEvent(new Event('change'));
-                            autoFilled.push(`種類(${detectedType})`);
+                        const isEditOcr = (resultDivId !== 'post-ocr-result');
+                        const keepLockedType = isEditOcr || !!window._pcLockedAddType;
+                        if (!keepLockedType) {
+                            const detectedType = await detectPostcardTypeFromRightSide(ocrImgSrc, rightSideOcrText);
+                            if (detectedType) {
+                                typeField.value = detectedType;
+                                typeField.dispatchEvent(new Event('change'));
+                                autoFilled.push(`種類(${detectedType})`);
+                            }
                         }
                     }
                     
@@ -6805,6 +6810,7 @@ auth.onAuthStateChanged(function(user) {
         if (coordsCand) { coordsCand.innerHTML = ''; coordsCand.style.display = 'none'; }
         window._pcHasNearSameTypeDup = false;
         window._pcPendingDupAction = null;
+        window._pcLockedAddType = null;
         const ocrRes = document.getElementById('post-ocr-result');
         if (ocrRes) { ocrRes.style.display = 'none'; ocrRes.innerHTML = ''; }
         const moreDet = document.getElementById('post-more-details');
@@ -7939,6 +7945,7 @@ auth.onAuthStateChanged(function(user) {
             openAddModal();
             const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
             setVal('post-type', formType);
+            window._pcLockedAddType = formType;
             setVal('post-name', formName || item.name || '');
             setVal('post-subname', formSubname || item.subname || '');
             setVal('post-coords', formCoords);
@@ -20316,24 +20323,23 @@ function groupPcV2Variants(items) {
         };
     });
     const canMerge = (a, b) => {
+        if (a.typeKey !== b.typeKey) return false;
         if (!a.isDisc && !b.isDisc) return false;
-        const exactSameCoord = !!(a.coord && b.coord && a.coord.norm && a.coord.norm === b.coord.norm);
-        const nearSameCoord = !!(a.coord && b.coord && (exactSameCoord || getDistanceFromLatLonInKm(a.coord.lat, a.coord.lon, b.coord.lat, b.coord.lon) <= 0.05));
-        const sameName = !!(a.nameNorm && b.nameNorm && a.nameNorm === b.nameNorm);
-        const sameLocByName = !!(sameName && a.country && b.country && a.country === b.country && (!a.city || !b.city || a.city === b.city));
-
-        if (a.typeKey === b.typeKey) {
-            return nearSameCoord || (!a.coord || !b.coord ? sameLocByName : false);
+        if (a.coord && b.coord) {
+            if (a.coord.norm && a.coord.norm === b.coord.norm) return true;
+            return getDistanceFromLatLonInKm(a.coord.lat, a.coord.lon, b.coord.lat, b.coord.lon) <= 0.05;
         }
-        // 種類變更（例如 菇 → 隱藏）：同精確座標，或 50m 內同名，或無座標時同名同地點皆可合併
-        return exactSameCoord || (nearSameCoord && sameName) || ((!a.coord || !b.coord) && sameLocByName);
+        if (a.nameNorm && b.nameNorm && a.nameNorm === b.nameNorm) {
+            if (a.country && b.country && a.country === b.country) {
+                if (!a.city || !b.city || a.city === b.city) return true;
+            }
+        }
+        return false;
     };
     const groups = [];
     for (let i = 0; i < meta.length; i++) {
         const cur = meta[i];
-        // 優先配對同種類，其次才配對跨種類同座標絕版
-        let target = groups.find(m => m.some(x => x.typeKey === cur.typeKey && canMerge(x, cur)));
-        if (!target) target = groups.find(m => m.some(x => canMerge(x, cur)));
+        const target = groups.find(m => m.some(x => canMerge(x, cur)));
         if (target) target.push(cur);
         else groups.push([cur]);
     }
@@ -20345,12 +20351,8 @@ function groupPcV2Variants(items) {
         });
         const aCnt = members.filter(m => !m.isDisc).length;
         const dCnt = members.filter(m => m.isDisc).length;
-        const hasMixedTypes = new Set(members.map(m => m.typeKey)).size > 1;
         let ai = 0, di = 0;
-        const labels = members.map(m => {
-            const base = !m.isDisc ? (aCnt > 1 ? `現行${++ai}` : '現行') : (dCnt > 1 ? `絕版${++di}` : '絕版');
-            return hasMixedTypes ? `${base}·${m.typeKey}` : base;
-        });
+        const labels = members.map(m => !m.isDisc ? (aCnt > 1 ? `現行${++ai}` : '現行') : (dCnt > 1 ? `絕版${++di}` : '絕版'));
         return { groupKey: members[0].item.id, variants: members.map(m => m.item), labels };
     });
 }
