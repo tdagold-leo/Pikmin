@@ -15896,7 +15896,7 @@ const distKey = `${cityName}__${distName}`;
             }
         }
 
-        // 切回焦點時：1. 優先同步推播已收到的驗證碼 2. 立即檢查收件匣 3. 自動複製驗證碼
+        // 切回焦點時：1. 優先同步推播已收到的驗證碼 2. 立即強制檢查收件匣 3. 自動複製驗證碼
         let lastFocusCheckTime = 0;
         async function handleAutoCopyOnFocus() {
             if (!latestReceivedCode && (currentState === 'waiting' || currentState === 'pwd_ready')) {
@@ -15906,7 +15906,7 @@ const distKey = `${cityName}__${distName}`;
                     if (now - lastFocusCheckTime < 1500) return;
                     lastFocusCheckTime = now;
                     log('👁️ 偵測到切回網頁，立即檢查收件匣...', 'log-info');
-                    await checkInboxNow();
+                    await checkInboxNow(true);
                 }
             }
             if (latestReceivedCode) {
@@ -15916,6 +15916,7 @@ const distKey = `${cityName}__${distName}`;
             }
         }
         window.addEventListener('focus', handleAutoCopyOnFocus);
+        window.addEventListener('pageshow', handleAutoCopyOnFocus);
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
                 handleAutoCopyOnFocus();
@@ -16718,11 +16719,20 @@ const distKey = `${cityName}__${distName}`;
             }
         }
 
-        // 獨立收信檢查函式（帶併發鎖，避免切回網頁與輪詢同時送出多筆請求）
+        // 獨立收信檢查函式（帶併發鎖與超時穿透，避免 iOS 休眠前凍結的請求卡住切回後的檢查）
         let activeCheckInboxPromise = null;
-        async function checkInboxNow() {
+        let activeCheckInboxStartedAt = 0;
+        async function checkInboxNow(forceFresh = false) {
             if (latestReceivedCode) return latestReceivedCode;
-            if (activeCheckInboxPromise) return activeCheckInboxPromise;
+
+            // 先檢查 Service Worker 快取（推播已收到的碼可 0 毫秒同步，不需等網路）
+            const cachedPushCode = await syncCodeFromServiceWorkerCache();
+            if (cachedPushCode) return cachedPushCode;
+
+            const isStale = activeCheckInboxPromise && (Date.now() - activeCheckInboxStartedAt > 4000);
+            if (activeCheckInboxPromise && !forceFresh && !isStale) {
+                return activeCheckInboxPromise;
+            }
 
             const session = getMailSession();
             if (!session || !session.token) {
@@ -16731,7 +16741,8 @@ const distKey = `${cityName}__${distName}`;
             }
 
             const runIdAtStart = currentRunId;
-            activeCheckInboxPromise = (async () => {
+            activeCheckInboxStartedAt = Date.now();
+            const currentPromise = (async () => {
                 try {
                     // GuerrillaMail 的 token 存在 session.token
                     const sidToken = session.token;
@@ -16777,15 +16788,18 @@ const distKey = `${cityName}__${distName}`;
                 }
                 return null;
             })();
+            activeCheckInboxPromise = currentPromise;
 
             try {
-                return await activeCheckInboxPromise;
+                return await currentPromise;
             } finally {
-                activeCheckInboxPromise = null;
+                if (activeCheckInboxPromise === currentPromise) {
+                    activeCheckInboxPromise = null;
+                }
             }
         }
 
-        // 處理成功取得驗證碼後的 UI、音效與複製（輪替延後至點擊複製驗證碼後執行，避免跳轉錯人）
+        // 處理成功取得驗證碼後的 UI、音效與複製（透過雲端推播同步時自動完成並記次 +1）
         function handleCodeReceived(verificationCode, opts = {}) {
             if (latestReceivedCode === verificationCode) return; // 避免重複觸發
             latestReceivedCode = verificationCode;
@@ -16811,7 +16825,7 @@ const distKey = `${cityName}__${distName}`;
                 copyCodeBtn.onclick = () => {
                     copyToClipboard(verificationCode, copyCodeBtn);
                     finalizeActiveSessionInvite();
-                    setActionState('completed');
+                    setActionState('completed', { code: verificationCode });
                     if (targetGameLink) window.location.href = targetGameLink;
                 };
             }
@@ -16824,15 +16838,21 @@ const distKey = `${cityName}__${distName}`;
                 try { navigator.vibrate([200, 100, 200, 100, 200]); } catch(e) {}
             }
 
-            // 3. 系統通知推播（若已是雲端推播同步回來的，不再重複跳第二次通知）
-            if (!opts.fromPush) {
-                pushCodeNotification(verificationCode);
+            // 3. 若是透過背景推播收到（代表玩家已在遊戲內看到橫幅），直接自動記次 +1 並顯示「完成！點此瞬開下一隻」
+            if (opts.fromPush) {
+                finalizeActiveSessionInvite();
+                setActionState('completed', { code: verificationCode, fromPush: true });
+                log(`✨ 已透過推播完成驗證碼 ${verificationCode} 並自動記次 +1！`, 'log-success');
+                return;
             }
 
-            // 4. 更新動態按鈕（保留當前邀請人連結，等點擊複製時才 +1 與輪替）
+            // 4. 系統通知推播（本機前景/切回直接查到的情況）
+            pushCodeNotification(verificationCode);
+
+            // 5. 更新動態按鈕（保留當前邀請人連結，等點擊複製時才 +1 與輪替）
             setActionState('code_ready', { code: verificationCode });
 
-            // 5. 自動寫入剪貼簿
+            // 6. 自動寫入剪貼簿
             try {
                 navigator.clipboard.writeText(verificationCode);
                 log('📋 驗證碼已自動複製到剪貼簿！回遊戲直接貼上即可！', 'log-success');
@@ -17281,12 +17301,13 @@ const distKey = `${cityName}__${distName}`;
                 if (v2BtnSub) v2BtnSub.textContent = '複製後安全開啟遊戲並記次 +1';
                 v2ActionBtn.disabled = false;
             } else if (currentState === 'completed') {
+                const doneCode = data.code || latestReceivedCode || '';
                 setStepperNode('cloud-v2Step1', 'done', '1');
                 setStepperNode('cloud-v2Step2', skipPwd ? 'skipped' : 'done', '2');
                 setStepperNode('cloud-v2Step3', 'done', '3');
                 if (v2BtnIcon) v2BtnIcon.textContent = '✨';
                 if (v2BtnText) v2BtnText.textContent = '完成！點此瞬開下一隻';
-                if (v2BtnSub) v2BtnSub.textContent = '已記次 +1，點擊直接開始下一輪';
+                if (v2BtnSub) v2BtnSub.textContent = doneCode ? `驗證碼 ${doneCode} 已完成・記次 +1，點擊開始下一輪` : '已記次 +1，點擊直接開始下一輪';
                 v2ActionBtn.disabled = false;
             }
 
@@ -17540,7 +17561,7 @@ const distKey = `${cityName}__${distName}`;
                     v2TimedOut = false;
                     updateV2PanelUI();
                     log('🔄 [極速版] 手動立即檢查收件匣...', 'log-info');
-                    checkInboxNow();
+                    checkInboxNow(true);
                 } else if (currentState === 'code_ready') {
                     if (latestReceivedCode) {
                         copyToClipboard(latestReceivedCode);
