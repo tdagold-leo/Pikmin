@@ -8474,7 +8474,8 @@ auth.onAuthStateChanged(function(user) {
 
     function copyCoords(text, buttonElement, isInline = false) {
         const os = detectOS();
-        const normalized = normalizeCoords(String(text));
+        const normalized = normalizeCoords(String(text || ''));
+        if (!normalized) return;
         // iOS / macOS / Windows：用空格替代逗號（地圖 App 直接貼上更順暢）
         // Android / Linux：維持逗號分隔
         const copyText = (os === 'ios' || os === 'macos' || os === 'windows')
@@ -14565,7 +14566,9 @@ const distKey = `${cityName}__${distName}`;
                     ${item.missingFields && item.missingFields.length > 0 ? `<div class="pc-missing-box" style="color:#ef4444; font-size:10px; font-weight:bold; background:#fee2e2; padding:2px 6px; border-radius:5px; border:1px solid #f87171;">⚠️ 缺少：${item.missingFields.join('、')}</div>` : ''}
                     ${timeSetRow}
                     <div class="card-actions pc-card-actions" style="display:flex; gap:4px; margin-top:auto; padding-top:4px;">
-                        <button class="btn-sm btn-default" style="flex:1.2; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-weight:800;" onclick="copyCoords('${escapeHtml(item.coords).replace(/'/g, "\\'")}', this)" title="複製座標">📍<span class="pc-wall-hide"> 複製</span></button>
+                        ${(item.coords && String(item.coords).trim())
+                            ? `<button class="btn-sm btn-default" style="flex:1.2; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-weight:800;" onclick="copyCoords('${escapeHtml(item.coords).replace(/'/g, "\\'")}', this)" title="複製座標">📍<span class="pc-wall-hide"> 複製</span></button>`
+                            : `<button type="button" class="btn-sm btn-default" disabled style="flex:1.2; background:#f1f5f9; color:#94a3b8; border:1px solid #cbd5e1; font-weight:700; opacity:0.65; cursor:not-allowed;" title="尚未填寫座標">📍<span class="pc-wall-hide"> 無座標</span></button>`}
                         ${item.coords ? `<button class="btn-sm btn-default" style="flex:0.8; background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0;" onclick="goToMapCoords('${escapeHtml(item.coords).replace(/'/g, "\\'")}')" title="在地圖上查看">🗺️<span class="pc-only-desktop"> 地圖</span></button>` : ''}
                         ${timerActBtn}
                         <button class="btn-sm btn-edit" style="flex:0 0 auto; padding:5px 7px;" onclick="openTimeModalById('${item.id}', 'postcard')" title="修改明信片">✏️</button>
@@ -20032,7 +20035,9 @@ window.openPcV2DetailModal = function(itemId) {
             ${tagsHtml}
             ${timeSetRow}
             <div class="pc-v2-detail-actions">
-                <button type="button" class="pc-v2-act-btn pc-v2-act-copy" onclick="copyCoords('${coordsJs}', this)" title="複製座標">📍 複製座標</button>
+                ${safeCoords
+                    ? `<button type="button" class="pc-v2-act-btn pc-v2-act-copy" onclick="copyCoords('${coordsJs}', this)" title="複製座標">📍 複製座標</button>`
+                    : `<button type="button" class="pc-v2-act-btn pc-v2-act-copy" disabled style="opacity:0.42; cursor:not-allowed; filter:grayscale(0.85);" title="尚未填寫座標">📍 無座標</button>`}
                 ${safeCoords ? `<button type="button" class="pc-v2-act-btn pc-v2-act-map" onclick="closePcV2DetailModal(); goToMapCoords('${coordsJs}')" title="在地圖上查看">🗺️ 地圖</button>` : ''}
                 ${isMushType ? `<button type="button" class="pc-v2-act-btn pc-v2-act-timer${hasTimer ? ' is-on' : ''}" onclick="const el=document.getElementById('pc-v2-detail-ts'); if(el) el.style.display = el.style.display === 'none' ? 'block' : 'none';" title="快速設定剩餘時間">⏱️</button>` : ''}
                 <button type="button" class="pc-v2-act-btn pc-v2-act-edit" onclick="closePcV2DetailModal(); openTimeModalById('${safeId}', 'postcard')" title="修改明信片">✏️</button>
@@ -20668,7 +20673,9 @@ function renderPostcardV2(resetLimit = false) {
                 </div>
                 ${timeSetRow}
                 <div class="pc-v2-actions">
-                    <button type="button" class="pc-v2-act-btn pc-v2-act-copy" onclick="copyCoords('${coordsJs}', this)" title="複製座標">📍 複製</button>
+                    ${safeCoords
+                        ? `<button type="button" class="pc-v2-act-btn pc-v2-act-copy" onclick="copyCoords('${coordsJs}', this)" title="複製座標">📍 複製</button>`
+                        : `<button type="button" class="pc-v2-act-btn pc-v2-act-copy" disabled style="opacity:0.42; cursor:not-allowed; filter:grayscale(0.85);" title="尚未填寫座標">📍 無座標</button>`}
                     ${safeCoords ? `<button type="button" class="pc-v2-act-btn pc-v2-act-map" onclick="goToMapCoords('${coordsJs}')" title="在地圖上查看">🗺️<span class="pc-v2-btn-txt"> 地圖</span></button>` : ''}
                     ${isMushType ? `<button type="button" class="pc-v2-act-btn pc-v2-act-timer${hasClearBtn ? ' is-on' : ''}" onclick="togglePcV2TimeSetter('${safeId}', event)" title="快速設定剩餘時間">⏱️</button>` : ''}
                     <button type="button" class="pc-v2-act-btn pc-v2-act-edit" onclick="openTimeModalById('${safeId}', 'postcard')" title="修改明信片">✏️</button>
