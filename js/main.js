@@ -20306,11 +20306,9 @@ function formatPcV2TimeBadge(ms) {
     return sameYear ? `🕒 ${mo}/${da}` : `🕒 ${d.getFullYear()}/${mo}/${da}`;
 }
 
-function groupPcV2Variants(items) {
-    if (!Array.isArray(items) || items.length <= 1 || !items.some(i => i && i.discontinued)) {
-        return (items || []).map(it => ({ variants: [it] }));
-    }
-    const meta = items.map(it => {
+function groupPcV2Variants(items, companionPool = null) {
+    if (!Array.isArray(items) || items.length === 0) return [];
+    const buildMeta = (it) => {
         const loc = normalizeCountryAndCity(it.country, it.city);
         return {
             item: it,
@@ -20321,7 +20319,7 @@ function groupPcV2Variants(items) {
             city: String(loc.city || '').trim().toLowerCase(),
             isDisc: it.discontinued === true
         };
-    });
+    };
     const canMerge = (a, b) => {
         if (a.typeKey !== b.typeKey) return false;
         if (!a.isDisc && !b.isDisc) return false;
@@ -20336,6 +20334,27 @@ function groupPcV2Variants(items) {
         }
         return false;
     };
+
+    const meta = items.map(buildMeta);
+    // 若有日期篩選（傳入 companionPool），把同座標同種類的絕版／現行配對卡一併補入合併，不因建立日期不同而被拆散
+    if (Array.isArray(companionPool) && companionPool.length > 0 && companionPool.some(i => i && i.discontinued)) {
+        const seenIds = new Set(items.map(i => i && i.id));
+        const baseMeta = meta.slice();
+        for (let i = 0; i < companionPool.length; i++) {
+            const c = companionPool[i];
+            if (!c || seenIds.has(c.id)) continue;
+            const cm = buildMeta(c);
+            if (baseMeta.some(bm => canMerge(bm, cm))) {
+                seenIds.add(c.id);
+                meta.push(cm);
+            }
+        }
+    }
+
+    if (meta.length <= 1 || !meta.some(m => m.isDisc)) {
+        return items.map(it => ({ variants: [it] }));
+    }
+
     const groups = [];
     for (let i = 0; i < meta.length; i++) {
         const cur = meta[i];
@@ -20708,7 +20727,7 @@ function renderPostcardV2(resetLimit = false) {
     gridEl.className = 'pc-v2-grid' + (pcV2State.layout === 'list' ? ' is-list' : '');
     gridEl.innerHTML = '';
 
-    const variantGroups = groupPcV2Variants(normalItems);
+    const variantGroups = groupPcV2Variants(normalItems, hasTimeFilter ? typePool : null);
     const preferDiscDefault = pcV2State.theme === '絕版' || pcV2State.search.includes('絕版');
     const visibleGroups = variantGroups.slice(0, pcV2State.limit);
     const frag = document.createDocumentFragment();
