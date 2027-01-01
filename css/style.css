@@ -9382,6 +9382,34 @@ body.pc-v2-active #today-notice-modal .modal-body::-webkit-scrollbar-thumb {
     background: rgba(125, 211, 252, 0.35);
     border-radius: 999px;
 }
+.today-notice-sec-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 0 4px;
+    margin-bottom: 7px;
+    font-size: 12px;
+    font-weight: 800;
+    color: #475569;
+    letter-spacing: 0.2px;
+}
+.today-notice-sec-btn {
+    background: transparent;
+    border: none;
+    padding: 2px 4px;
+    font-size: 12px;
+    font-weight: 800;
+    color: #0284c7;
+    cursor: pointer;
+    white-space: nowrap;
+}
+body.pc-v2-active .today-notice-sec-head {
+    color: #cbd5e1;
+}
+body.pc-v2-active .today-notice-sec-btn {
+    color: #7dd3fc;
+}
 
 /* ===== 聖誕八音盒背景音樂開關按鈕 ===== */
 .app-header .header-actions {

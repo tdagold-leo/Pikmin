@@ -10372,7 +10372,8 @@ function layoutWeekEvents(weekEvents) {
             }
         }
 
-        const events = (typeof getEventsForDate === 'function') ? getEventsForDate(todayStr, now) : [];
+        const rawEvents = (typeof getEventsForDate === 'function') ? getEventsForDate(todayStr, now) : [];
+        const events = filterTodayNoticeEvents(rawEvents);
         const newItemsTotal = getTodayNewItemsTotal(getTodayNewItems());
         if (!forceOpen && (!events || events.length === 0) && newItemsTotal === 0) {
             return;
@@ -10550,13 +10551,11 @@ function layoutWeekEvents(weekEvents) {
               sub: (it) => [loc(it), it.note].filter(Boolean).join(' · ') }
         ];
 
+        const autoExpandNew = total <= 3;
         let html = `
-            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:8px 12px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                <div style="display:flex; align-items:center; gap:6px;">
-                    <span style="font-size:17px;">🆕</span>
-                    <span style="font-size:13px; font-weight:800; color:#1e40af;">今日新增共 ${total} 筆</span>
-                </div>
-                <span style="font-size:11.5px; font-weight:700; color:#1d4ed8;">👆 點擊展開明細</span>
+            <div class="today-notice-sec-head">
+                <span>🆕 今日新增（${total} 筆）</span>
+                ${autoExpandNew ? '' : `<button type="button" id="today-new-toggle-all-label" class="today-notice-sec-btn" onclick="toggleAllTodayNewDetails()">全部展開 ▾</button>`}
             </div>
             <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
         `;
@@ -10565,11 +10564,11 @@ function layoutWeekEvents(weekEvents) {
             const list = groups[def.key];
             if (!list.length) return;
             html += `
-                <details ontoggle="var c=this.querySelector('.today-new-chevron'); if(c) c.textContent=this.open?'收合 ▴':'展開 ▾';" style="background:#fff; border:1px solid ${def.border}; border-left:6px solid ${def.color}; border-radius:12px; padding:9px 12px;">
+                <details class="today-new-details" ${autoExpandNew ? 'open' : ''} ontoggle="var c=this.querySelector('.today-new-chevron'); if(c) c.textContent=this.open?'收合 ▴':'展開 ▾'; if(typeof syncTodayNewAllLabel==='function') syncTodayNewAllLabel();" style="background:#fff; border:1px solid ${def.border}; border-left:6px solid ${def.color}; border-radius:12px; padding:9px 12px;">
                     <summary style="cursor:pointer; list-style:none; outline:none; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13.5px; font-weight:800; color:${def.color};">
                         <span style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">${def.icon} ${def.label} <span style="background:${def.bg}; border:1px solid ${def.border}; padding:1px 8px; border-radius:999px; font-size:11.5px;">${list.length} 筆</span></span>
                         <span style="display:inline-flex; align-items:center; gap:6px; flex-shrink:0;">
-                            <span class="today-new-chevron" style="font-size:11.5px; font-weight:700; color:${def.color}; opacity:0.85;">展開 ▾</span>
+                            <span class="today-new-chevron" style="font-size:11.5px; font-weight:700; color:${def.color}; opacity:0.85;">${autoExpandNew ? '收合 ▴' : '展開 ▾'}</span>
                             <button type="button" onclick="event.preventDefault(); event.stopPropagation(); goToTodayNewFromNotice('${def.key}');" style="background:${def.bg}; color:${def.color}; border:1px solid ${def.border}; border-radius:7px; padding:3px 10px; font-size:11.5px; font-weight:800; cursor:pointer;">前往 ›</button>
                         </span>
                     </summary>
@@ -10605,7 +10604,8 @@ function layoutWeekEvents(weekEvents) {
         if (sig === window._todayNewSig) return;
         const now = new Date();
         const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-        const events = (typeof getEventsForDate === 'function') ? getEventsForDate(todayStr, now) : [];
+        const rawEvents = (typeof getEventsForDate === 'function') ? getEventsForDate(todayStr, now) : [];
+        const events = filterTodayNoticeEvents(rawEvents);
         renderTodayNoticeModal(todayStr, now, events);
     };
 
@@ -10660,7 +10660,19 @@ function layoutWeekEvents(weekEvents) {
         return { total, claimable, claimed };
     }
 
+    // 過濾掉今日提醒中「已全數領完」的期間特殊金盆
+    function filterTodayNoticeEvents(events) {
+        return (events || []).filter(ev => {
+            if (ev && ev.isGoldBasin) {
+                const cs = getTodayNoticeClaimSummary(ev);
+                if (cs.total > 0 && cs.claimable === 0) return false;
+            }
+            return true;
+        });
+    }
+
     window.renderTodayNoticeModal = function(todayStr, now, events) {
+        events = filterTodayNoticeEvents(events);
         const dayNames = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
         const dayStr = dayNames[now.getDay()];
         const dateFormatted = `${todayStr.replace(/-/g, '/')} (${dayStr})`;
@@ -10705,13 +10717,15 @@ function layoutWeekEvents(weekEvents) {
             return '';
         };
 
+        const autoExpandEvents = events.length <= 2;
+        const collapsibleCount = events.filter(ev => !ev.isFridayReminder).length;
+        const detailDisp = autoExpandEvents ? 'block' : 'none';
+        const toggleText = autoExpandEvents ? '收合 ▴' : '詳情 ▾';
+
         let html = newItemsHtml + `
-            <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:8px 12px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                <div style="display:flex; align-items:center; gap:6px;">
-                    <span style="font-size:17px;">📢</span>
-                    <span style="font-size:13px; font-weight:800; color:#166534;">今日共 ${events.length} 項進行中活動</span>
-                </div>
-                <span style="font-size:11.5px; font-weight:700; color:#15803d;">👆 點擊項目查看內容</span>
+            <div class="today-notice-sec-head">
+                <span>📢 今日活動（${events.length} 項）</span>
+                ${(!autoExpandEvents && collapsibleCount > 0) ? `<button type="button" id="today-notice-toggle-all-label" class="today-notice-sec-btn" onclick="toggleAllTodayNoticeItems()">全部展開 ▾</button>` : ''}
             </div>
             <div style="display:flex; flex-direction:column; gap:10px; max-height:58vh; overflow-y:auto; padding-right:2px;">
         `;
@@ -10722,18 +10736,13 @@ function layoutWeekEvents(weekEvents) {
 
             if (ev.isFridayReminder) {
                 html += `
-                    <div onclick="toggleTodayNoticeItem(${idx})" style="background:linear-gradient(135deg,#fef2f2 0%,#fff1f2 100%); border:1.5px solid #fca5a5; border-left:6px solid #dc2626; border-radius:12px; padding:12px 14px; box-shadow:0 2px 8px rgba(220,38,38,0.1); cursor:pointer; transition:box-shadow 0.15s;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                    <div style="background:linear-gradient(135deg,#fef2f2 0%,#fff1f2 100%); border:1.5px solid #fca5a5; border-left:6px solid #dc2626; border-radius:12px; padding:11px 13px; box-shadow:0 2px 8px rgba(220,38,38,0.1);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                             <span style="background:#dc2626; color:#ffffff; font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px;">🚨 每週五重點提醒</span>
-                            <span id="${toggleBadgeId}" style="font-size:11.5px; color:#b91c1c; font-weight:800; background:rgba(220,38,38,0.08); padding:2px 8px; border-radius:999px; white-space:nowrap;">詳情 ▾</span>
+                            <button type="button" onclick="goToMushroomFromNotice()" style="background:#ffffff; color:#dc2626; border:1px solid #fca5a5; border-radius:8px; padding:4px 10px; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;">🍄 巨菇清單</button>
                         </div>
-                        <div style="font-size:19px; font-weight:900; color:#991b1b; margin-top:7px; line-height:1.35; letter-spacing:0.3px;">⚠️ 留一次打巨菇</div>
-                        <div id="${detailId}" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed #fca5a5;">
-                            <div style="font-size:13px; color:#7f1d1d; line-height:1.55; font-weight:600;">今日（週五）免費打菇次數請務必預留 1 次，不要全部打完，以便跨日或迎接週末巨菇日！</div>
-                            <div style="margin-top:10px; display:flex; justify-content:flex-end;">
-                                <button type="button" onclick="event.stopPropagation(); goToMushroomFromNotice();" style="background:#ffffff; color:#dc2626; border:1px solid #fca5a5; border-radius:7px; padding:5px 12px; font-size:12px; font-weight:800; cursor:pointer;">🍄 前往巨菇清單</button>
-                            </div>
-                        </div>
+                        <div style="font-size:17px; font-weight:900; color:#991b1b; margin-top:7px; line-height:1.3; letter-spacing:0.2px;">⚠️ 留一次打巨菇</div>
+                        <div style="font-size:12.5px; color:#7f1d1d; line-height:1.5; font-weight:600; margin-top:4px;">今日免費打菇次數請預留 1 次，留給跨日或週末巨菇日！</div>
                     </div>
                 `;
             } else if (ev.type === 'mushroom') {
@@ -10741,10 +10750,10 @@ function layoutWeekEvents(weekEvents) {
                     <div onclick="toggleTodayNoticeItem(${idx})" style="background:#fff; border:1px solid #fed7aa; border-left:6px solid #f97316; border-radius:12px; padding:12px 14px; box-shadow:0 2px 6px rgba(0,0,0,0.05); cursor:pointer; transition:box-shadow 0.15s;">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
                             <span style="background:#ffedd5; color:#c2410c; border:1px solid #fed7aa; font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px;">🍄 週末活動</span>
-                            <span id="${toggleBadgeId}" style="font-size:11.5px; color:#ea580c; font-weight:800; background:#fff7ed; border:1px solid #ffedd5; padding:2px 8px; border-radius:999px; white-space:nowrap;">詳情 ▾</span>
+                            <span id="${toggleBadgeId}" style="font-size:11.5px; color:#ea580c; font-weight:800; background:#fff7ed; border:1px solid #ffedd5; padding:2px 8px; border-radius:999px; white-space:nowrap;">${toggleText}</span>
                         </div>
                         <div style="font-size:18px; font-weight:900; color:#0f172a; margin-top:7px; line-height:1.35; letter-spacing:0.2px;">🍄 週末常規巨菇日</div>
-                        <div id="${detailId}" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed #fed7aa;">
+                        <div id="${detailId}" style="display:${detailDisp}; margin-top:10px; padding-top:10px; border-top:1px dashed #fed7aa;">
                             <div style="font-size:13px; color:#475569; line-height:1.55;">每週六、週日全天巨大蘑菇現身，擊倒可獲得更多精華、水果與明信片！</div>
                             <div style="margin-top:10px; display:flex; justify-content:flex-end;">
                                 <button type="button" onclick="event.stopPropagation(); goToMushroomFromNotice();" style="background:#fff7ed; color:#c2410c; border:1px solid #fed7aa; border-radius:7px; padding:5px 12px; font-size:12px; font-weight:800; cursor:pointer;">🍄 前往巨菇清單</button>
@@ -10763,7 +10772,7 @@ function layoutWeekEvents(weekEvents) {
                                 <span style="background:${pal.bg}; color:${pal.text}; border:1px solid ${pal.border}; font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px;">🌟 期間特殊金盆</span>${lastDayTag(ev)}
                                 <span style="font-size:11px; color:#059669; font-weight:800; background:#ecfdf5; border:1px solid #a7f3d0; padding:2px 6px; border-radius:6px;">共 ${ev.count} 處</span>
                             </div>
-                            <span id="${toggleBadgeId}" style="font-size:11.5px; color:${pal.text}; font-weight:800; background:${pal.bg}; border:1px solid ${pal.border}; padding:2px 8px; border-radius:999px; white-space:nowrap;">詳情 ▾</span>
+                            <span id="${toggleBadgeId}" style="font-size:11.5px; color:${pal.text}; font-weight:800; background:${pal.bg}; border:1px solid ${pal.border}; padding:2px 8px; border-radius:999px; white-space:nowrap;">${toggleText}</span>
                         </div>
                         <div style="font-size:18px; font-weight:900; color:#0f172a; margin-top:7px; line-height:1.35; letter-spacing:0.2px;">${titlePrefix}${escapeHtml(ev.actName)}</div>
                         ${(() => {
@@ -10775,7 +10784,7 @@ function layoutWeekEvents(weekEvents) {
                                 ${cs.claimed ? `<span style="font-size:12px; font-weight:800; padding:2px 8px; border-radius:8px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">✓ 已領 ${cs.claimed} 處</span>` : ''}
                             </div>`;
                         })()}
-                        <div id="${detailId}" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed ${pal.border};">
+                        <div id="${detailId}" style="display:${detailDisp}; margin-top:10px; padding-top:10px; border-top:1px dashed ${pal.border};">
                             <div style="font-size:13px; color:#475569; line-height:1.55;">${linkifyHtml(ev.desc)}</div>
                             <div style="margin-top:10px; display:flex; justify-content:flex-end; gap:6px;">
                                 ${ev.isCocoSpecial
@@ -10817,10 +10826,10 @@ function layoutWeekEvents(weekEvents) {
                                 <span style="background:${badgeBg}; color:${badgeColor}; border:1px solid ${badgeBorder}; font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px;">${typeLabel}</span>${lastDayTag(ev)}
                                 <span style="font-size:11.5px; font-weight:700; color:#64748b;">${escapeHtml(dateSpanText)}</span>
                             </div>
-                            <span id="${toggleBadgeId}" style="font-size:11.5px; color:${badgeColor}; font-weight:800; background:${badgeBg}; border:1px solid ${badgeBorder}; padding:2px 8px; border-radius:999px; white-space:nowrap;">詳情 ▾</span>
+                            <span id="${toggleBadgeId}" style="font-size:11.5px; color:${badgeColor}; font-weight:800; background:${badgeBg}; border:1px solid ${badgeBorder}; padding:2px 8px; border-radius:999px; white-space:nowrap;">${toggleText}</span>
                         </div>
                         <div style="font-size:18px; font-weight:900; color:#0f172a; margin-top:7px; line-height:1.35; letter-spacing:0.2px;">${escapeHtml(ev.title)}</div>
-                        <div id="${detailId}" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed ${badgeBorder};">
+                        <div id="${detailId}" style="display:${detailDisp}; margin-top:10px; padding-top:10px; border-top:1px dashed ${badgeBorder};">
                             ${detailDescHtml}
                             <div style="margin-top:10px; display:flex; justify-content:flex-end;">
                                 <button type="button" onclick="event.stopPropagation(); goToCalendarFromNotice();" style="background:#f8fafc; color:#334155; border:1px solid #cbd5e1; border-radius:7px; padding:5px 12px; font-size:12px; font-weight:700; cursor:pointer;">📅 查看行事曆</button>
@@ -10833,17 +10842,16 @@ function layoutWeekEvents(weekEvents) {
 
         html += `</div>`;
 
-        // 明日預告：明天開始或結束的活動（僅標題）
+        // 明日預告：明天才開始或今天最後一天的活動（排除今天已在進行中與已領完的金盆）
         try {
             const tmr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
             const tmrStr = `${tmr.getFullYear()}-${String(tmr.getMonth() + 1).padStart(2, '0')}-${String(tmr.getDate()).padStart(2, '0')}`;
-            const todayIds = new Set(events.map(e => e.id));
-            const tmrEvents = getEventsForDate(tmrStr, tmr).filter(e => !e.isFridayReminder && e.type !== 'mushroom');
-            const starting = tmrEvents.filter(e => !todayIds.has(e.id));
-            const ending = events.filter(e => {
-                if (e.isFridayReminder || e.type === 'mushroom') return false;
-                return !tmrEvents.some(t => t.id === e.id);
-            });
+            const rawTodayIds = new Set((typeof getEventsForDate === 'function' ? getEventsForDate(todayStr, now) : []).map(e => e.id));
+            const rawTmrEvents = (typeof getEventsForDate === 'function' ? getEventsForDate(tmrStr, tmr) : []).filter(e => !e.isFridayReminder && e.type !== 'mushroom');
+            const rawTmrIds = new Set(rawTmrEvents.map(e => e.id));
+            const tmrEvents = filterTodayNoticeEvents(rawTmrEvents);
+            const starting = tmrEvents.filter(e => !rawTodayIds.has(e.id));
+            const ending = events.filter(e => !e.isFridayReminder && e.type !== 'mushroom' && !rawTmrIds.has(e.id));
             const line = (icon, label, list) => list.length ? `<div style="font-size:12.5px; color:#475569; margin-top:4px; line-height:1.5;"><b>${icon} ${label}：</b>${list.map(e => escapeHtml(e.title)).join('、')}</div>` : '';
             const body = line('🆕', '明天開始', starting) + line('⏰', '今天是最後一天', ending);
             if (body) {
@@ -10867,8 +10875,54 @@ function layoutWeekEvents(weekEvents) {
     function getActEndDate(actName) { return getActRange(actName).end; }
 
     window.snoozeTodayNotice = function(hours) {
-        try { localStorage.setItem('pikmin_notice_snooze_until', String(Date.now() + (hours || 2) * 3600000)); } catch (e) {}
+        try {
+            const now = new Date();
+            const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            localStorage.removeItem('pikmin_seen_today_notice_' + todayStr);
+            localStorage.setItem('pikmin_notice_snooze_until', String(Date.now() + (hours || 2) * 3600000));
+        } catch (e) {}
         closeTodayNoticeModal();
+    };
+
+    window.syncTodayNewAllLabel = function() {
+        const list = document.querySelectorAll('#today-notice-list details.today-new-details');
+        const label = document.getElementById('today-new-toggle-all-label');
+        if (!label || !list.length) return;
+        const allOpen = Array.from(list).every(el => el.open);
+        label.textContent = allOpen ? '全部收合 ▴' : '全部展開 ▾';
+    };
+
+    window.toggleAllTodayNewDetails = function() {
+        const list = document.querySelectorAll('#today-notice-list details.today-new-details');
+        if (!list.length) return;
+        const shouldOpen = Array.from(list).some(el => !el.open);
+        list.forEach(el => {
+            el.open = shouldOpen;
+            const c = el.querySelector('.today-new-chevron');
+            if (c) c.textContent = shouldOpen ? '收合 ▴' : '展開 ▾';
+        });
+        window.syncTodayNewAllLabel();
+    };
+
+    window.syncTodayNoticeAllLabel = function() {
+        const list = document.querySelectorAll('#today-notice-list [id^="today-notice-detail-"]');
+        const label = document.getElementById('today-notice-toggle-all-label');
+        if (!label || !list.length) return;
+        const allOpen = Array.from(list).every(el => el.style.display !== 'none');
+        label.textContent = allOpen ? '全部收合 ▴' : '全部展開 ▾';
+    };
+
+    window.toggleAllTodayNoticeItems = function() {
+        const list = document.querySelectorAll('#today-notice-list [id^="today-notice-detail-"]');
+        if (!list.length) return;
+        const shouldOpen = Array.from(list).some(el => el.style.display === 'none');
+        list.forEach(el => {
+            el.style.display = shouldOpen ? 'block' : 'none';
+            const idx = el.id.replace('today-notice-detail-', '');
+            const badgeEl = document.getElementById('today-notice-toggle-' + idx);
+            if (badgeEl) badgeEl.textContent = shouldOpen ? '收合 ▴' : '詳情 ▾';
+        });
+        window.syncTodayNoticeAllLabel();
     };
 
     window.toggleTodayNoticeItem = function(idx) {
@@ -10880,6 +10934,7 @@ function layoutWeekEvents(weekEvents) {
         if (badgeEl) {
             badgeEl.textContent = isHidden ? '收合 ▴' : '詳情 ▾';
         }
+        window.syncTodayNoticeAllLabel();
     };
 
     window.closeTodayNoticeModal = function() {

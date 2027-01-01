@@ -40,7 +40,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 
     <!-- OpenCC-js 與 MarkerClusterer 已改為背景延後／按需載入，不阻塞首屏渲染 -->
-    <link rel="stylesheet" href="css/style.css?v=202612301849">
+    <link rel="stylesheet" href="css/style.css?v=202701011740">
 </head>
 <body>
 
@@ -2561,14 +2561,14 @@
             </div>
 
             <!-- 底部操作列 -->
-            <div style="background:#fff; border-top:1px solid #e2e8f0; padding:10px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; flex-shrink:0;">
-                <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#64748b; font-weight:700; cursor:pointer; user-select:none;">
+            <div style="background:#fff; border-top:1px solid #e2e8f0; padding:10px 14px 12px; display:flex; flex-direction:column; gap:10px; flex-shrink:0;">
+                <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#64748b; font-weight:700; cursor:pointer; user-select:none; align-self:flex-start;">
                     <input type="checkbox" id="today-notice-dont-show-checkbox" style="cursor:pointer; accent-color:#10b981;"> 今日不再自動提示
                 </label>
-                <div style="display:flex; gap:8px; align-items:center; margin-left:auto;">
-                    <button type="button" onclick="snoozeTodayNotice(2)" class="btn-sm btn-default" style="padding:6px 12px; font-size:12px; font-weight:700; border-radius:8px; border-color:#cbd5e1; color:#334155;">⏰ 2小時後再提醒</button>
-                    <button type="button" onclick="goToCalendarFromNotice()" class="btn-sm btn-default" style="padding:6px 12px; font-size:12px; font-weight:700; border-radius:8px; border-color:#cbd5e1; color:#334155; display:inline-flex; align-items:center; gap:3px;">📅 前往行事曆</button>
-                    <button type="button" onclick="closeTodayNoticeModal()" class="btn-sm btn-primary" style="padding:6px 16px; font-size:12px; font-weight:800; border-radius:8px; background:linear-gradient(135deg,#10b981,#059669); border:none; color:#fff; box-shadow:0 2px 6px rgba(16,185,129,0.25);">我知道了</button>
+                <div style="display:flex; gap:8px; align-items:stretch; width:100%;">
+                    <button type="button" onclick="snoozeTodayNotice(2)" class="btn-sm btn-default" title="2小時後再提醒" style="flex:1; min-width:0; min-height:36px; padding:7px 8px; font-size:12.5px; font-weight:700; border-radius:9px; border-color:#cbd5e1; color:#334155; display:inline-flex; align-items:center; justify-content:center; gap:4px; white-space:nowrap;">⏰ 2小時後</button>
+                    <button type="button" onclick="goToCalendarFromNotice()" class="btn-sm btn-default" title="前往行事曆" style="flex:1; min-width:0; min-height:36px; padding:7px 8px; font-size:12.5px; font-weight:700; border-radius:9px; border-color:#cbd5e1; color:#334155; display:inline-flex; align-items:center; justify-content:center; gap:4px; white-space:nowrap;">📅 行事曆</button>
+                    <button type="button" onclick="closeTodayNoticeModal()" class="btn-sm btn-primary" style="flex:1.15; min-width:0; min-height:36px; padding:7px 10px; font-size:12.5px; font-weight:800; border-radius:9px; background:linear-gradient(135deg,#10b981,#059669); border:none; color:#fff; box-shadow:0 2px 6px rgba(16,185,129,0.25); display:inline-flex; align-items:center; justify-content:center; white-space:nowrap;">我知道了</button>
                 </div>
             </div>
         </div>
@@ -2625,8 +2625,8 @@
     </div>
 
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script>const APP_VERSION = "2027.01.01.0035";</script>
-    <script defer src="js/main.js?v=202701010035"></script>
+    <script>const APP_VERSION = "2027.01.01.1740";</script>
+    <script defer src="js/main.js?v=202701011740"></script>
     <script defer src="js/autofill.js?v=202612290133"></script>
 </body>
 </html>
