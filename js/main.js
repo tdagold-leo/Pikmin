@@ -1275,7 +1275,12 @@ auth.onAuthStateChanged(function(user) {
 
         document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
         const navEl = document.getElementById('nav-' + tab);
-        if (navEl) navEl.classList.add('active');
+        if (navEl) {
+            navEl.classList.add('active');
+            if (window.innerWidth < 1024 && typeof navEl.scrollIntoView === 'function') {
+                try { navEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
+            }
+        }
 
         document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
         document.getElementById('view-' + tab).classList.add('active');
@@ -19619,6 +19624,19 @@ window.toggleGbCalFilter = toggleGbCalFilter;
         });
     }
 
+    function updateNavScrollIndicators() {
+        const nav = document.querySelector('nav.bottom-nav');
+        if (!nav) return;
+        if (isNavEditMode || window.innerWidth >= 1024) {
+            nav.classList.remove('can-scroll-left', 'can-scroll-right');
+            return;
+        }
+        const canLeft = nav.scrollLeft > 4;
+        const canRight = (nav.scrollLeft + nav.clientWidth) < (nav.scrollWidth - 4);
+        nav.classList.toggle('can-scroll-left', canLeft);
+        nav.classList.toggle('can-scroll-right', canRight);
+    }
+
     function applyNavLayout() {
         const nav = document.querySelector('nav.bottom-nav');
         if (!nav) return;
@@ -19633,6 +19651,7 @@ window.toggleGbCalFilter = toggleGbCalFilter;
             nav.appendChild(btn);
         });
         ensureVisBadges();
+        requestAnimationFrame(updateNavScrollIndicators);
 
         // 若目前所在的主分頁在非編輯模式下被隱藏，自動切到第一個可見的主分頁
         if (!isNavEditMode && typeof currentMode === 'string' && META_BY_KEY[currentMode] && META_BY_KEY[currentMode].isTab && hiddenSet.has(currentMode)) {
@@ -19779,14 +19798,18 @@ window.toggleGbCalFilter = toggleGbCalFilter;
             if (!isNavEditMode || !dragBtn || e.pointerId !== dragPointerId) return;
             e.preventDefault();
 
-            const isVertical = window.getComputedStyle(nav).flexDirection === 'column';
+            const navStyle = window.getComputedStyle(nav);
+            const isGrid = navStyle.display === 'grid';
+            const isVertical = !isGrid && navStyle.flexDirection === 'column';
             const items = Array.from(nav.querySelectorAll('.nav-item')).filter(el => el !== dragBtn);
             for (let i = 0; i < items.length; i++) {
                 const other = items[i];
                 const rect = other.getBoundingClientRect();
-                const hit = isVertical
-                    ? (e.clientY >= rect.top && e.clientY <= rect.bottom)
-                    : (e.clientX >= rect.left && e.clientX <= rect.right);
+                const hit = isGrid
+                    ? (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom)
+                    : (isVertical
+                        ? (e.clientY >= rect.top && e.clientY <= rect.bottom)
+                        : (e.clientX >= rect.left && e.clientX <= rect.right));
                 if (!hit) continue;
                 const allNow = Array.from(nav.querySelectorAll('.nav-item'));
                 const dragIdx = allNow.indexOf(dragBtn);
@@ -19835,6 +19858,8 @@ window.toggleGbCalFilter = toggleGbCalFilter;
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && isNavEditMode) window.exitNavEditMode();
         });
+        nav.addEventListener('scroll', updateNavScrollIndicators, { passive: true });
+        window.addEventListener('resize', updateNavScrollIndicators);
     }
 
     window.toggleNavItemVisibility = function(key) {

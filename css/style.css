@@ -5990,6 +5990,7 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
+    counter-reset: nav-order;
 }
 .bottom-nav.nav-edit-mode .nav-item {
     position: relative;
@@ -5998,6 +5999,27 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     user-select: none;
     -webkit-user-select: none;
     animation: navEditWiggle 0.32s ease-in-out infinite;
+    counter-increment: nav-order;
+}
+.bottom-nav.nav-edit-mode .nav-item::before {
+    content: counter(nav-order);
+    position: absolute;
+    top: 3px;
+    left: 5px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(14, 165, 233, 0.92);
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 900;
+    line-height: 17px;
+    text-align: center;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+    pointer-events: none;
+    z-index: 6;
+    box-sizing: border-box;
 }
 .bottom-nav.nav-edit-mode .nav-item:nth-child(even) {
     animation-delay: 0.14s;
@@ -9781,5 +9803,79 @@ body.pc-v2-active .xmas-bgm-btn.is-playing {
     .bottom-nav .nav-item .nav-icon {
         font-size: 18px !important;
         margin-bottom: 1px !important;
+    }
+}
+
+/* ===== 方案 C：手機／窄螢幕底部導覽列橫向滑動 ＋ 編輯模式 2 排展開 ===== */
+@media (max-width: 1023px) {
+    .bottom-nav:not(.nav-edit-mode) {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        justify-content: flex-start !important;
+        gap: 5px !important;
+        padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px)) !important;
+        height: 62px !important;
+        box-sizing: border-box;
+    }
+    .bottom-nav:not(.nav-edit-mode)::-webkit-scrollbar {
+        display: none;
+    }
+    .bottom-nav:not(.nav-edit-mode) .nav-item {
+        flex: 1 0 68px !important;
+        min-width: 68px !important;
+        padding: 5px 4px !important;
+        font-size: 11px !important;
+        line-height: 1.2 !important;
+        white-space: nowrap !important;
+        overflow: visible !important;
+    }
+    .bottom-nav:not(.nav-edit-mode) .nav-item .nav-icon {
+        font-size: 20px !important;
+        margin-bottom: 2px !important;
+    }
+    .bottom-nav:not(.nav-edit-mode).can-scroll-right {
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
+        mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
+    }
+    .bottom-nav:not(.nav-edit-mode).can-scroll-left {
+        -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 24px);
+        mask-image: linear-gradient(to right, transparent 0%, #000 24px);
+    }
+    .bottom-nav:not(.nav-edit-mode).can-scroll-left.can-scroll-right {
+        -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 20px, #000 calc(100% - 20px), transparent 100%);
+        mask-image: linear-gradient(to right, transparent 0%, #000 20px, #000 calc(100% - 20px), transparent 100%);
+    }
+
+    /* 編輯模式自動展開為 2 排（4×2 格狀），全部按鈕一次呈現方便跨位拖曳 */
+    .bottom-nav.nav-edit-mode {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+        height: auto !important;
+        overflow: visible !important;
+        padding: 8px 8px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+        box-sizing: border-box;
+        -webkit-mask-image: none !important;
+        mask-image: none !important;
+    }
+    .bottom-nav.nav-edit-mode .nav-item {
+        flex: none !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 54px !important;
+        padding: 6px 4px !important;
+        font-size: 11px !important;
+        line-height: 1.2 !important;
+    }
+    .bottom-nav.nav-edit-mode .nav-item .nav-icon {
+        font-size: 20px !important;
+        margin-bottom: 2px !important;
+    }
+    .bottom-nav.nav-edit-mode ~ .nav-edit-toolbar {
+        bottom: calc(146px + env(safe-area-inset-bottom, 0px)) !important;
     }
 }
