@@ -1,0 +1,133 @@
+name: Auto Bump APP_VERSION
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'js/**'
+      - 'css/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-bump-version-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bump-version:
+    if: "!startsWith(github.event.head_commit.message, 'chore(version):')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
+
+      - name: Check and bump APP_VERSION if unchanged
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const { execSync } = require("child_process");
+
+            const beforeSha = process.env.BEFORE_SHA;
+            const zeroSha = "0000000000000000000000000000000000000000";
+            let baseRef = "HEAD~1";
+            if (beforeSha && beforeSha !== zeroSha) {
+              try {
+                execSync(`git cat-file -e ${beforeSha}^{commit}`, { stdio: "ignore" });
+                baseRef = beforeSha;
+              } catch (_) {}
+            }
+
+            const getVer = (html) => {
+              const m = html.match(/const\s+APP_VERSION\s*=\s*["\x27]([^"\x27]+)["\x27]/);
+              return m ? m[1] : null;
+            };
+
+            const currHtml = fs.readFileSync("index.html", "utf8");
+            const currVer = getVer(currHtml);
+            if (!currVer) {
+              console.log("index.html 找不到 APP_VERSION，略過。");
+              process.exit(0);
+            }
+
+            let prevVer = null;
+            try {
+              const prevHtml = execSync(`git show ${baseRef}:index.html`, { encoding: "utf8" });
+              prevVer = getVer(prevHtml);
+            } catch (_) {
+              console.log("無法讀取前一次 commit 的 index.html，略過。");
+              process.exit(0);
+            }
+
+            if (prevVer && currVer !== prevVer) {
+              console.log(`✅ APP_VERSION 已更新 (${prevVer} -> ${currVer})，無需補更新。`);
+              process.exit(0);
+            }
+
+            // 計算台灣時間 (UTC+8) YYYY.MM.DD.HHMM；若與現有版號同分鐘則以標準進位 +1 分鐘
+            const formatTw = (date) => {
+              const tw = new Date(date.getTime() + 8 * 3600 * 1000);
+              const y = tw.getUTCFullYear();
+              const mo = String(tw.getUTCMonth() + 1).padStart(2, "0");
+              const d = String(tw.getUTCDate()).padStart(2, "0");
+              const h = String(tw.getUTCHours()).padStart(2, "0");
+              const mi = String(tw.getUTCMinutes()).padStart(2, "0");
+              return {
+                dot: `${y}.${mo}.${d}.${h}${mi}`,
+                compact: `${y}${mo}${d}${h}${mi}`
+              };
+            };
+
+            let targetDate = new Date();
+            let next = formatTw(targetDate);
+            if (next.dot === currVer) {
+              targetDate = new Date(targetDate.getTime() + 60 * 1000);
+              next = formatTw(targetDate);
+            }
+
+            let updated = currHtml.replace(
+              /(const\s+APP_VERSION\s*=\s*["\x27])([^"\x27]+)(["\x27])/,
+              `$1${next.dot}$3`
+            );
+
+            // 同步更新異動到的靜態資源 ?v= 參數
+            const changedFiles = execSync(`git diff --name-only ${baseRef} HEAD`, { encoding: "utf8" })
+              .split(/\r?\n/)
+              .filter(Boolean);
+
+            const bumpAsset = (assetPath) => {
+              const escaped = assetPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+              updated = updated.replace(
+                new RegExp(`(${escaped}\\?v=)\\d+`, "g"),
+                `$1${next.compact}`
+              );
+            };
+
+            if (changedFiles.some(f => f.startsWith("css/"))) bumpAsset("css/style.css");
+            if (changedFiles.includes("js/main.js") || changedFiles.includes("index.html")) bumpAsset("js/main.js");
+            if (changedFiles.includes("js/autofill.js")) bumpAsset("js/autofill.js");
+
+            if (updated === currHtml) {
+              console.log("index.html 無實質變更，略過。");
+              process.exit(0);
+            }
+
+            fs.writeFileSync("index.html", updated, "utf8");
+            console.log(`🚀 已自動補更新版號：${currVer} -> ${next.dot} (?v=${next.compact})`);
+          '
+
+      - name: Commit and push bumped version
+        run: |
+          if git diff --quiet index.html; then
+            exit 0
+          fi
+          NEW_VER=$(grep -Eo 'const APP_VERSION = "[^"]+"' index.html | head -n 1 | cut -d'"' -f2)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "chore(version): 自動補更新版號 ${NEW_VER}"
+          git push origin HEAD:main
