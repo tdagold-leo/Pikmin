@@ -6021,6 +6021,11 @@ body[data-auth-state="logged-out"] .auth-approval-badge {
     z-index: 6;
     box-sizing: border-box;
 }
+@media (max-width: 1023px) {
+    .bottom-nav.nav-edit-mode .nav-item:nth-child(n+5)::before {
+        background: rgba(217, 119, 6, 0.94);
+    }
+}
 .bottom-nav.nav-edit-mode .nav-item:nth-child(even) {
     animation-delay: 0.14s;
 }
@@ -9806,29 +9811,109 @@ body.pc-v2-active .xmas-bgm-btn.is-playing {
     }
 }
 
-/* ===== 方案 C：手機／窄螢幕底部導覽列橫向滑動 ＋ 編輯模式 2 排展開 ===== */
+/* ===== 方案 A：手機／窄螢幕固定 5 顆主列（前 4 常用 ＋「⋯ 更多」面板）＋ 編輯模式 2 排展開 ===== */
+.nav-more-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.36);
+    z-index: 190;
+}
+.nav-more-sheet {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    max-width: 460px;
+    margin: 0 auto;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 10px 10px 12px;
+    box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.22);
+    z-index: 210;
+    box-sizing: border-box;
+}
+body.pc-v2-active .nav-more-sheet {
+    background: rgba(13, 27, 53, 0.97);
+    border-color: rgba(148, 163, 184, 0.32);
+    color: #e2e8f0;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
+}
+.nav-more-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px 8px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text-muted);
+}
+body.pc-v2-active .nav-more-sheet-head {
+    color: #cbd5e1;
+}
+.nav-more-close-btn {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+.nav-more-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+}
+.nav-more-grid .nav-item {
+    flex: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 58px !important;
+    padding: 7px 4px !important;
+    border-radius: 10px !important;
+    font-size: 11.5px !important;
+    line-height: 1.2 !important;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(148, 163, 184, 0.08);
+    white-space: nowrap !important;
+}
+body.pc-v2-active .nav-more-grid .nav-item {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(148, 163, 184, 0.24);
+    color: #cbd5e1;
+}
+body.pc-v2-active .nav-more-grid .nav-item.active {
+    background: linear-gradient(160deg, rgba(185, 28, 28, 0.28), rgba(16, 185, 129, 0.24));
+    border: 1.5px solid #facc15;
+    color: #fde047;
+}
+.nav-more-grid .nav-item .nav-icon {
+    font-size: 21px !important;
+    margin-bottom: 3px !important;
+}
+
 @media (max-width: 1023px) {
     .bottom-nav:not(.nav-edit-mode) {
         display: flex !important;
         flex-wrap: nowrap !important;
-        overflow-x: auto !important;
-        overflow-y: hidden !important;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-        justify-content: flex-start !important;
-        gap: 5px !important;
-        padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px)) !important;
+        overflow: visible !important;
+        justify-content: space-between !important;
+        gap: 4px !important;
+        padding: 5px 6px calc(5px + env(safe-area-inset-bottom, 0px)) !important;
         height: 62px !important;
         box-sizing: border-box;
-    }
-    .bottom-nav:not(.nav-edit-mode)::-webkit-scrollbar {
-        display: none;
+        -webkit-mask-image: none !important;
+        mask-image: none !important;
     }
     .bottom-nav:not(.nav-edit-mode) .nav-item {
-        flex: 1 0 68px !important;
-        min-width: 68px !important;
+        flex: 1 1 0% !important;
+        min-width: 0 !important;
         padding: 5px 4px !important;
-        font-size: 11px !important;
+        font-size: 11.5px !important;
         line-height: 1.2 !important;
         white-space: nowrap !important;
         overflow: visible !important;
@@ -9837,20 +9922,8 @@ body.pc-v2-active .xmas-bgm-btn.is-playing {
         font-size: 20px !important;
         margin-bottom: 2px !important;
     }
-    .bottom-nav:not(.nav-edit-mode).can-scroll-right {
-        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
-        mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
-    }
-    .bottom-nav:not(.nav-edit-mode).can-scroll-left {
-        -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 24px);
-        mask-image: linear-gradient(to right, transparent 0%, #000 24px);
-    }
-    .bottom-nav:not(.nav-edit-mode).can-scroll-left.can-scroll-right {
-        -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 20px, #000 calc(100% - 20px), transparent 100%);
-        mask-image: linear-gradient(to right, transparent 0%, #000 20px, #000 calc(100% - 20px), transparent 100%);
-    }
 
-    /* 編輯模式自動展開為 2 排（4×2 格狀），全部按鈕一次呈現方便跨位拖曳 */
+    /* 編輯模式自動展開為 2 排（4×2 格狀），上排 1–4 主列、下排 5–8 更多 */
     .bottom-nav.nav-edit-mode {
         display: grid !important;
         grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
@@ -9859,8 +9932,6 @@ body.pc-v2-active .xmas-bgm-btn.is-playing {
         overflow: visible !important;
         padding: 8px 8px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
         box-sizing: border-box;
-        -webkit-mask-image: none !important;
-        mask-image: none !important;
     }
     .bottom-nav.nav-edit-mode .nav-item {
         flex: none !important;
@@ -9875,7 +9946,17 @@ body.pc-v2-active .xmas-bgm-btn.is-playing {
         font-size: 20px !important;
         margin-bottom: 2px !important;
     }
+    .bottom-nav.nav-edit-mode .nav-item-more {
+        display: none !important;
+    }
     .bottom-nav.nav-edit-mode ~ .nav-edit-toolbar {
         bottom: calc(146px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+}
+@media (min-width: 1024px) {
+    .nav-item-more,
+    .nav-more-sheet,
+    .nav-more-backdrop {
+        display: none !important;
     }
 }

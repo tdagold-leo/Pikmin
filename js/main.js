@@ -1275,12 +1275,9 @@ auth.onAuthStateChanged(function(user) {
 
         document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
         const navEl = document.getElementById('nav-' + tab);
-        if (navEl) {
-            navEl.classList.add('active');
-            if (window.innerWidth < 1024 && typeof navEl.scrollIntoView === 'function') {
-                try { navEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
-            }
-        }
+        if (navEl) navEl.classList.add('active');
+        if (typeof window.closeNavMoreSheet === 'function') window.closeNavMoreSheet();
+        if (typeof window.syncNavMoreActiveState === 'function') window.syncNavMoreActiveState();
 
         document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
         document.getElementById('view-' + tab).classList.add('active');
@@ -19624,34 +19621,79 @@ window.toggleGbCalFilter = toggleGbCalFilter;
         });
     }
 
-    function updateNavScrollIndicators() {
-        const nav = document.querySelector('nav.bottom-nav');
-        if (!nav) return;
-        if (isNavEditMode || window.innerWidth >= 1024) {
-            nav.classList.remove('can-scroll-left', 'can-scroll-right');
-            return;
-        }
-        const canLeft = nav.scrollLeft > 4;
-        const canRight = (nav.scrollLeft + nav.clientWidth) < (nav.scrollWidth - 4);
-        nav.classList.toggle('can-scroll-left', canLeft);
-        nav.classList.toggle('can-scroll-right', canRight);
-    }
+    let isNavMoreOpen = false;
+    let lastWasMobileNav = window.innerWidth < 1024;
+
+    window.closeNavMoreSheet = function() {
+        isNavMoreOpen = false;
+        const sheet = document.getElementById('nav-more-sheet');
+        const backdrop = document.getElementById('nav-more-backdrop');
+        if (sheet) sheet.style.display = 'none';
+        if (backdrop) backdrop.style.display = 'none';
+    };
+
+    window.toggleNavMoreSheet = function() {
+        if (isNavEditMode || window.innerWidth >= 1024) return;
+        const sheet = document.getElementById('nav-more-sheet');
+        const backdrop = document.getElementById('nav-more-backdrop');
+        const scMenu = document.getElementById('nav-scratchpad-menu');
+        if (scMenu) scMenu.style.display = 'none';
+        isNavMoreOpen = !isNavMoreOpen;
+        if (sheet) sheet.style.display = isNavMoreOpen ? 'block' : 'none';
+        if (backdrop) backdrop.style.display = isNavMoreOpen ? 'block' : 'none';
+    };
+
+    window.syncNavMoreActiveState = function() {
+        const moreBtn = document.getElementById('nav-more-btn');
+        const moreGrid = document.getElementById('nav-more-grid');
+        if (!moreBtn || !moreGrid) return;
+        const hasActiveInMore = !!moreGrid.querySelector('.nav-item.active');
+        moreBtn.classList.toggle('active', hasActiveInMore);
+    };
 
     function applyNavLayout() {
         const nav = document.querySelector('nav.bottom-nav');
         if (!nav) return;
+        const moreBtn = document.getElementById('nav-more-btn');
+        const moreGrid = document.getElementById('nav-more-grid');
         const hiddenSet = new Set(uiPrefs.navHidden);
+        const isMobile = window.innerWidth < 1024;
+        lastWasMobileNav = isMobile;
+
+        const visibleKeys = uiPrefs.navOrder.filter(key => {
+            const meta = META_BY_KEY[key];
+            return meta && (meta.lockedVisible || !hiddenSet.has(key));
+        });
+        const useMoreSheet = isMobile && !isNavEditMode && moreBtn && moreGrid && visibleKeys.length > 5;
+        const mainVisibleSet = useMoreSheet ? new Set(visibleKeys.slice(0, 4)) : null;
+
+        if (!useMoreSheet) {
+            window.closeNavMoreSheet();
+        }
+
         uiPrefs.navOrder.forEach(key => {
             const meta = META_BY_KEY[key];
             if (!meta) return;
             const btn = document.getElementById(meta.domId);
             if (!btn) return;
+            const isHidden = !meta.lockedVisible && hiddenSet.has(key);
             btn.dataset.navKey = key;
-            btn.classList.toggle('nav-item-hidden', !meta.lockedVisible && hiddenSet.has(key));
-            nav.appendChild(btn);
+            btn.classList.toggle('nav-item-hidden', isHidden);
+
+            if (useMoreSheet && !isHidden && !mainVisibleSet.has(key)) {
+                moreGrid.appendChild(btn);
+            } else {
+                nav.appendChild(btn);
+            }
         });
+
+        if (moreBtn) {
+            nav.appendChild(moreBtn);
+            moreBtn.style.display = useMoreSheet ? '' : 'none';
+        }
+
         ensureVisBadges();
-        requestAnimationFrame(updateNavScrollIndicators);
+        window.syncNavMoreActiveState();
 
         // 若目前所在的主分頁在非編輯模式下被隱藏，自動切到第一個可見的主分頁
         if (!isNavEditMode && typeof currentMode === 'string' && META_BY_KEY[currentMode] && META_BY_KEY[currentMode].isTab && hiddenSet.has(currentMode)) {
@@ -19683,13 +19725,14 @@ window.toggleGbCalFilter = toggleGbCalFilter;
         if (isNavEditMode) return;
         isNavEditMode = true;
         window.dismissNavOnboardingTip();
+        window.closeNavMoreSheet();
         const nav = document.querySelector('nav.bottom-nav');
         const toolbar = document.getElementById('nav-edit-toolbar');
         const menu = document.getElementById('nav-scratchpad-menu');
         if (menu) menu.style.display = 'none';
         if (nav) nav.classList.add('nav-edit-mode');
         if (toolbar) toolbar.style.display = 'flex';
-        ensureVisBadges();
+        applyNavLayout();
     };
 
     window.exitNavEditMode = function() {
@@ -19801,7 +19844,7 @@ window.toggleGbCalFilter = toggleGbCalFilter;
             const navStyle = window.getComputedStyle(nav);
             const isGrid = navStyle.display === 'grid';
             const isVertical = !isGrid && navStyle.flexDirection === 'column';
-            const items = Array.from(nav.querySelectorAll('.nav-item')).filter(el => el !== dragBtn);
+            const items = Array.from(nav.querySelectorAll('.nav-item[data-nav-key]')).filter(el => el !== dragBtn);
             for (let i = 0; i < items.length; i++) {
                 const other = items[i];
                 const rect = other.getBoundingClientRect();
@@ -19811,7 +19854,7 @@ window.toggleGbCalFilter = toggleGbCalFilter;
                         ? (e.clientY >= rect.top && e.clientY <= rect.bottom)
                         : (e.clientX >= rect.left && e.clientX <= rect.right));
                 if (!hit) continue;
-                const allNow = Array.from(nav.querySelectorAll('.nav-item'));
+                const allNow = Array.from(nav.querySelectorAll('.nav-item[data-nav-key]'));
                 const dragIdx = allNow.indexOf(dragBtn);
                 const otherIdx = allNow.indexOf(other);
                 if (dragIdx < otherIdx) {
@@ -19830,7 +19873,7 @@ window.toggleGbCalFilter = toggleGbCalFilter;
             dragBtn.classList.remove('nav-dragging');
             try { nav.releasePointerCapture(dragPointerId); } catch (err) {}
             if (orderChanged) {
-                const newOrder = Array.from(nav.querySelectorAll('.nav-item'))
+                const newOrder = Array.from(nav.querySelectorAll('.nav-item[data-nav-key]'))
                     .map(el => el.dataset.navKey)
                     .filter(k => VALID_KEYS.has(k));
                 if (newOrder.length === DEFAULT_NAV_ORDER.length) {
@@ -19856,10 +19899,17 @@ window.toggleGbCalFilter = toggleGbCalFilter;
         });
 
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && isNavEditMode) window.exitNavEditMode();
+            if (e.key === 'Escape') {
+                if (isNavEditMode) window.exitNavEditMode();
+                if (isNavMoreOpen) window.closeNavMoreSheet();
+            }
         });
-        nav.addEventListener('scroll', updateNavScrollIndicators, { passive: true });
-        window.addEventListener('resize', updateNavScrollIndicators);
+        window.addEventListener('resize', () => {
+            const isMobileNow = window.innerWidth < 1024;
+            if (isMobileNow !== lastWasMobileNav) {
+                applyNavLayout();
+            }
+        });
     }
 
     window.toggleNavItemVisibility = function(key) {
