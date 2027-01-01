@@ -17953,11 +17953,19 @@ const distKey = `${cityName}__${distName}`;
         const addTabBtn = document.getElementById('ocrtool-add-scratchpad-btn');
         const delTabBtn = document.getElementById('ocrtool-del-scratchpad-btn');
         const targetBadgeEl = document.getElementById('ocrtool-target-badge');
+        const targetSelectEl = document.getElementById('ocrtool-target-select');
         const navCopyBtnEl = document.getElementById('nav-copy-scratchpad');
         const navMenuEl = document.getElementById('nav-scratchpad-menu');
+        const drawerEl = document.getElementById('scratchpad-drawer');
+        const drawerBackdropEl = document.getElementById('scratchpad-drawer-backdrop');
+        const drawerToastEl = document.getElementById('scratchpad-drawer-toast');
+        const linesListEl = document.getElementById('scratchpad-lines-list');
+        const modeEditBtn = document.getElementById('sp-mode-edit-btn');
+        const modeLinesBtn = document.getElementById('sp-mode-lines-btn');
 
         const MAX_SCRATCHPADS = 5;
         const SCRATCHPAD_ACTIVE_KEY = 'pikmin_scratchpad_active';
+        const SCRATCHPAD_MODE_KEY = 'pikmin_scratchpad_mode';
 
         let tesseractPromise = null;
         let ocrScratchpadInitialized = false;
@@ -17965,6 +17973,12 @@ const distKey = `${cityName}__${distName}`;
         let scratchpadValueHandler = null;
         let isLocalUpdatingCloud = false;
         let sharedInputTimer = null;
+        let drawerToastTimer = null;
+        let scratchpadMode = 'edit';
+        try {
+            const savedSpMode = localStorage.getItem(SCRATCHPAD_MODE_KEY);
+            if (savedSpMode === 'lines' || savedSpMode === 'edit') scratchpadMode = savedSpMode;
+        } catch (e) {}
 
         let scratchpadMeta = { order: ['main'], names: { main: '暫存 1' } };
         let activeScratchpadId = 'main';
@@ -18011,13 +18025,127 @@ const distKey = `${cityName}__${distName}`;
             return { order, names };
         }
 
+        function showScratchpadToast(msg, isWarn = false) {
+            if (!drawerToastEl || !msg) return;
+            if (drawerToastTimer) clearTimeout(drawerToastTimer);
+            drawerToastEl.textContent = msg;
+            drawerToastEl.classList.toggle('warn', !!isWarn);
+            drawerToastEl.classList.add('show');
+            drawerToastTimer = setTimeout(() => {
+                drawerToastEl.classList.remove('show');
+                drawerToastTimer = null;
+            }, 2200);
+        }
+
         function updateTargetIndicators() {
             const name = getScratchpadName(activeScratchpadId);
             if (targetBadgeEl) targetBadgeEl.textContent = '寫入：' + name;
+            if (targetSelectEl) {
+                targetSelectEl.innerHTML = '';
+                scratchpadMeta.order.forEach((id) => {
+                    const opt = document.createElement('option');
+                    opt.value = id;
+                    const txt = (id === activeScratchpadId && sharedResultText && ocrScratchpadInitialized)
+                        ? sharedResultText.value
+                        : (scratchpadCache[id] || '');
+                    const cnt = countScratchpadLines(txt);
+                    opt.textContent = getScratchpadName(id) + (cnt > 0 ? ' (' + cnt + ')' : '');
+                    targetSelectEl.appendChild(opt);
+                });
+                targetSelectEl.value = activeScratchpadId;
+            }
             if (delTabBtn) delTabBtn.style.display = activeScratchpadId === 'main' ? 'none' : '';
             if (addTabBtn) addTabBtn.disabled = scratchpadMeta.order.length >= MAX_SCRATCHPADS;
-            if (navCopyBtnEl) navCopyBtnEl.title = '一鍵複製：' + name + '（長按可切換）';
+            if (navCopyBtnEl) navCopyBtnEl.title = '一鍵複製：' + name + '（長按可切換／開啟面板）';
         }
+
+        function renderScratchpadLines() {
+            if (!linesListEl) return;
+            const raw = sharedResultText ? sharedResultText.value : (scratchpadCache[activeScratchpadId] || '');
+            const lines = (raw || '').split('\n').map(l => l.trim()).filter(Boolean);
+            linesListEl.innerHTML = '';
+            if (lines.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'sp-lines-empty';
+                empty.textContent = '目前暫存區為空白，可點下方「📥 貼上」或切回編輯模式輸入';
+                linesListEl.appendChild(empty);
+                return;
+            }
+            lines.forEach((line, idx) => {
+                const row = document.createElement('div');
+                row.className = 'sp-line-row';
+
+                const textSpan = document.createElement('span');
+                textSpan.className = 'sp-line-text';
+                textSpan.title = line;
+                const idxSpan = document.createElement('span');
+                idxSpan.className = 'sp-line-idx';
+                idxSpan.textContent = (idx + 1) + '.';
+                textSpan.appendChild(idxSpan);
+                textSpan.appendChild(document.createTextNode(line));
+
+                const actions = document.createElement('div');
+                actions.className = 'sp-line-actions';
+
+                const copyBtn = document.createElement('button');
+                copyBtn.type = 'button';
+                copyBtn.className = 'sp-line-copy-btn';
+                copyBtn.textContent = '複製';
+                copyBtn.addEventListener('click', () => {
+                    copyTextWithFallback(line).then(() => {
+                        copyBtn.textContent = '已複製';
+                        copyBtn.classList.add('copied');
+                        showScratchpadToast('✅ 已複製第 ' + (idx + 1) + ' 筆座標');
+                        setTimeout(() => {
+                            copyBtn.textContent = '複製';
+                            copyBtn.classList.remove('copied');
+                        }, 1200);
+                    }).catch(() => {
+                        showScratchpadToast('⚠️ 複製失敗，請改用編輯模式手動選取', true);
+                    });
+                });
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'sp-line-del-btn';
+                delBtn.title = '刪除此筆';
+                delBtn.textContent = '✕';
+                delBtn.addEventListener('click', () => {
+                    const nextLines = lines.filter((_, i) => i !== idx);
+                    const nextText = nextLines.join('\n');
+                    if (sharedResultText) sharedResultText.value = nextText;
+                    if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+                    renderScratchpadLines();
+                    saveToCloud(nextText, '🗑️ 已移除第 ' + (idx + 1) + ' 筆並同步');
+                });
+
+                actions.appendChild(copyBtn);
+                actions.appendChild(delBtn);
+                row.appendChild(textSpan);
+                row.appendChild(actions);
+                linesListEl.appendChild(row);
+            });
+        }
+
+        function applyScratchpadModeUI() {
+            const isLines = scratchpadMode === 'lines';
+            if (modeEditBtn) modeEditBtn.classList.toggle('active', !isLines);
+            if (modeLinesBtn) modeLinesBtn.classList.toggle('active', isLines);
+            if (sharedResultText) sharedResultText.style.display = isLines ? 'none' : '';
+            if (linesListEl) linesListEl.style.display = isLines ? 'flex' : 'none';
+            if (isLines) renderScratchpadLines();
+        }
+
+        window.setScratchpadMode = function(mode) {
+            scratchpadMode = (mode === 'lines') ? 'lines' : 'edit';
+            try { localStorage.setItem(SCRATCHPAD_MODE_KEY, scratchpadMode); } catch (e) {}
+            applyScratchpadModeUI();
+        };
+
+        window.ocrToolSelectTargetScratchpad = function(id) {
+            initScratchpadIfNeeded();
+            switchScratchpad(id);
+        };
 
         function renderScratchpadTabs() {
             if (!tabsEl) {
@@ -18115,6 +18243,7 @@ const distKey = `${cityName}__${distName}`;
             if (typeof scratchpadCache[boundId] === 'string') {
                 sharedResultText.value = scratchpadCache[boundId];
                 if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+                if (scratchpadMode === 'lines') renderScratchpadLines();
             }
 
             scratchpadValueHandler = (snap) => {
@@ -18253,6 +18382,7 @@ const distKey = `${cityName}__${distName}`;
                 }
             }
             if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+            if (scratchpadMode === 'lines') renderScratchpadLines();
             renderScratchpadTabs();
             isLocalUpdatingCloud = false;
             if (data && data.updatedAt) {
@@ -18268,7 +18398,7 @@ const distKey = `${cityName}__${distName}`;
         }
 
         window.ocrToolRefreshShared = function(silent = false) {
-            window.initOcrToolIfNeeded();
+            initScratchpadIfNeeded();
             if (!scratchpadRef) return;
             if (typeof database !== 'undefined' && typeof database.goOnline === 'function') {
                 try { database.goOnline(); } catch (e) {}
@@ -18281,6 +18411,7 @@ const distKey = `${cityName}__${distName}`;
                 // 手動點擊時強制覆寫最新雲端內容；背景喚醒時若使用者沒在打字才更新
                 const force = !silent || !sharedInputTimer;
                 applyRemoteScratchpadSnap(snap, force);
+                if (!silent) showScratchpadToast('🔄 已從雲端同步最新內容');
             }).catch(() => {
                 isLocalUpdatingCloud = false;
                 if (!silent && cloudSyncStatus) {
@@ -18290,9 +18421,7 @@ const distKey = `${cityName}__${distName}`;
             });
         };
 
-        window.initOcrToolIfNeeded = function() {
-            // 預先在背景載入 Tesseract.js，並啟動 Firebase 暫存區監聽
-            ensureTesseractLoaded().catch(() => {});
+        function initScratchpadIfNeeded() {
             if (ocrScratchpadInitialized) return;
             ocrScratchpadInitialized = true;
 
@@ -18304,6 +18433,8 @@ const distKey = `${cityName}__${distName}`;
                 const savedAutoSync = localStorage.getItem('pikmin_ocr_auto_sync');
                 if (savedAutoSync !== null && autoSyncCheck) autoSyncCheck.checked = (savedAutoSync === '1');
             } catch(e) {}
+
+            applyScratchpadModeUI();
 
             if (typeof database !== 'undefined' && sharedResultText && cloudSyncStatus) {
                 if (scratchpadMeta.order.indexOf(activeScratchpadId) === -1) {
@@ -18317,13 +18448,59 @@ const distKey = `${cityName}__${distName}`;
                     if (document.visibilityState && document.visibilityState !== 'visible') return;
                     if (sharedInputTimer) return;
                     const ocrView = document.getElementById('view-ocr');
-                    if (ocrView && !ocrView.classList.contains('active')) return;
+                    const isOcrActive = ocrView && ocrView.classList.contains('active');
+                    const isDrawerOpen = drawerEl && drawerEl.classList.contains('open');
+                    if (!isOcrActive && !isDrawerOpen) return;
                     window.ocrToolRefreshShared(true);
                 };
                 document.addEventListener('visibilitychange', handleResumeSync);
                 window.addEventListener('online', handleResumeSync);
             }
+        }
+
+        window.initOcrToolIfNeeded = function() {
+            // 預先在背景載入 Tesseract.js，並啟動 Firebase 暫存區監聽
+            ensureTesseractLoaded().catch(() => {});
+            initScratchpadIfNeeded();
         };
+
+        window.openScratchpadDrawer = function() {
+            initScratchpadIfNeeded();
+            closeNavScratchpadMenu();
+            if (typeof closeNavMoreSheet === 'function') closeNavMoreSheet();
+            applyScratchpadModeUI();
+            renderScratchpadTabs();
+            if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+            if (drawerBackdropEl) drawerBackdropEl.classList.add('open');
+            if (drawerEl) {
+                drawerEl.classList.add('open');
+                drawerEl.setAttribute('aria-hidden', 'false');
+            }
+            window.ocrToolRefreshShared(true);
+        };
+
+        window.closeScratchpadDrawer = function() {
+            flushPendingSharedInput();
+            if (drawerBackdropEl) drawerBackdropEl.classList.remove('open');
+            if (drawerEl) {
+                drawerEl.classList.remove('open');
+                drawerEl.setAttribute('aria-hidden', 'true');
+            }
+        };
+
+        window.toggleScratchpadDrawer = function() {
+            if (drawerEl && drawerEl.classList.contains('open')) {
+                window.closeScratchpadDrawer();
+            } else {
+                window.openScratchpadDrawer();
+            }
+        };
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && drawerEl && drawerEl.classList.contains('open')) {
+                window.closeScratchpadDrawer();
+            }
+        });
 
         // 若重整時剛好停留在 ocr 分頁，立即初始化
         if (localStorage.getItem('pikmin_active_tab') === 'ocr') {
@@ -18586,7 +18763,7 @@ const distKey = `${cityName}__${distName}`;
 
         function saveToCloud(text, statusMsg) {
             // 通用座標暫存區已改為公開寫入（規則 .write: true），不需登入即可同步
-            window.initOcrToolIfNeeded();
+            initScratchpadIfNeeded();
             if (!scratchpadRef) return;
             isLocalUpdatingCloud = true;
             scratchpadCache[activeScratchpadId] = text || '';
@@ -18599,11 +18776,15 @@ const distKey = `${cityName}__${distName}`;
                 updatedAt: Date.now()
             }).then(() => {
                 renderScratchpadTabs();
-                if (statusMsg && statusEl) {
-                    const orig = statusEl.innerText;
-                    statusEl.innerText = statusMsg;
-                    statusEl.style.color = '#059669';
-                    setTimeout(() => { statusEl.innerText = orig; }, 2000);
+                if (scratchpadMode === 'lines') renderScratchpadLines();
+                if (statusMsg) {
+                    showScratchpadToast(statusMsg);
+                    if (statusEl) {
+                        const orig = statusEl.innerText;
+                        statusEl.innerText = statusMsg;
+                        statusEl.style.color = '#059669';
+                        setTimeout(() => { statusEl.innerText = orig; }, 2000);
+                    }
                 }
             }).catch(() => {
                 isLocalUpdatingCloud = false;
@@ -18638,21 +18819,24 @@ const distKey = `${cityName}__${distName}`;
 
         window.ocrToolAppendToShared = function(silent = false) {
             if (!resultText || !sharedResultText) return;
+            initScratchpadIfNeeded();
             const newCoords = extractOnlyValidCoords(resultText.value);
             if (!newCoords) {
                 if (!silent) alert('上方擷取結果中沒有有效的座標可供追加！');
                 return;
             }
-            const combined = sharedResultText.value.trim()
-                ? (sharedResultText.value.trim() + '\n' + newCoords)
-                : newCoords;
+            const curText = (sharedResultText.value || scratchpadCache[activeScratchpadId] || '').trim();
+            const combined = curText ? (curText + '\n' + newCoords) : newCoords;
             const formatted = formatCoordText(combined);
             sharedResultText.value = formatted.text;
-            saveToCloud(formatted.text, silent ? null : `☁️ 已追加並同步至通用暫存區 (共 ${formatted.count} 筆)！`);
+            if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+            if (scratchpadMode === 'lines') renderScratchpadLines();
+            saveToCloud(formatted.text, silent ? null : `☁️ 已追加至「${getScratchpadName(activeScratchpadId)}」(共 ${formatted.count} 筆)！`);
         };
 
         window.ocrToolOverwriteShared = function() {
             if (!resultText || !sharedResultText) return;
+            initScratchpadIfNeeded();
             const newCoords = extractOnlyValidCoords(resultText.value);
             if (!newCoords) {
                 alert('上方擷取結果中沒有有效的座標可供覆蓋！');
@@ -18660,20 +18844,60 @@ const distKey = `${cityName}__${distName}`;
             }
             const formatted = formatCoordText(newCoords);
             sharedResultText.value = formatted.text;
-            saveToCloud(formatted.text, `☁️ 已覆蓋同步至通用暫存區 (共 ${formatted.count} 筆)！`);
+            if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+            if (scratchpadMode === 'lines') renderScratchpadLines();
+            saveToCloud(formatted.text, `☁️ 已覆蓋至「${getScratchpadName(activeScratchpadId)}」(共 ${formatted.count} 筆)！`);
         };
 
         window.ocrToolSortShared = function() {
-            if (!sharedResultText || !sharedResultText.value.trim()) return;
+            if (!sharedResultText || !sharedResultText.value.trim()) {
+                showScratchpadToast('⚠️ 目前暫存區為空白', true);
+                return;
+            }
             const formatted = formatCoordText(sharedResultText.value);
             sharedResultText.value = formatted.text;
-            saveToCloud(formatted.text, `✅ 通用暫存區已排序並同步 (${formatted.count} 筆)！`);
+            if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+            if (scratchpadMode === 'lines') renderScratchpadLines();
+            saveToCloud(formatted.text, `✅ 暫存區已排序並同步 (${formatted.count} 筆)！`);
         };
 
         window.ocrToolClearShared = function() {
-            if (!sharedResultText || !sharedResultText.value.trim()) return;
+            if (!sharedResultText || !sharedResultText.value.trim()) {
+                showScratchpadToast('⚠️ 目前暫存區已經是空白', true);
+                return;
+            }
             sharedResultText.value = '';
-            saveToCloud('', '🗑️ 已清空通用暫存區！');
+            if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+            if (scratchpadMode === 'lines') renderScratchpadLines();
+            saveToCloud('', '🗑️ 已清空目前暫存區！');
+        };
+
+        window.ocrToolPasteToShared = function() {
+            initScratchpadIfNeeded();
+            if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+                window.setScratchpadMode('edit');
+                if (sharedResultText) sharedResultText.focus();
+                showScratchpadToast('ℹ️ 此瀏覽器不支援自動讀取剪貼簿，請直接長按輸入框貼上', true);
+                return;
+            }
+            navigator.clipboard.readText().then((clipText) => {
+                const cleaned = (clipText || '').trim();
+                if (!cleaned) {
+                    showScratchpadToast('⚠️ 剪貼簿目前沒有文字內容', true);
+                    return;
+                }
+                const cur = sharedResultText ? sharedResultText.value.trim() : (scratchpadCache[activeScratchpadId] || '').trim();
+                const nextText = cur ? (cur + '\n' + cleaned) : cleaned;
+                if (sharedResultText) sharedResultText.value = nextText;
+                if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+                if (scratchpadMode === 'lines') renderScratchpadLines();
+                const addedCount = countScratchpadLines(cleaned);
+                saveToCloud(nextText, `📥 已貼上並追加 ${addedCount} 筆至「${getScratchpadName(activeScratchpadId)}」！`);
+            }).catch(() => {
+                window.setScratchpadMode('edit');
+                if (sharedResultText) sharedResultText.focus();
+                showScratchpadToast('ℹ️ 瀏覽器拒絕讀取剪貼簿，請直接於下方輸入框貼上', true);
+            });
         };
 
         function showCopySuccess(msg) {
@@ -18685,10 +18909,18 @@ const distKey = `${cityName}__${distName}`;
         }
 
         window.ocrToolCopyShared = function() {
-            if (!sharedResultText || !sharedResultText.value) return;
-            navigator.clipboard.writeText(sharedResultText.value).then(() => {
+            const text = sharedResultText ? sharedResultText.value : (scratchpadCache[activeScratchpadId] || '');
+            if (!text || !text.trim()) {
+                showScratchpadToast('⚠️ 目前暫存區為空白', true);
+                return;
+            }
+            copyTextWithFallback(text).then(() => {
+                const cnt = countScratchpadLines(text);
                 showCopySuccess('✅ 暫存區複製成功！');
-            }).catch(() => {});
+                showScratchpadToast(`✅ 已複製「${getScratchpadName(activeScratchpadId)}」共 ${cnt} 筆！`);
+            }).catch(() => {
+                showScratchpadToast('⚠️ 複製失敗，請改用編輯模式手動選取', true);
+            });
         };
 
         // 主頁面導覽列「複製暫存」快捷按鈕：背景輕量監聽全部分頁與名稱，確保點擊當下可同步寫入剪貼簿
@@ -18790,7 +19022,23 @@ const distKey = `${cityName}__${distName}`;
 
         function openNavScratchpadMenu() {
             if (!navMenuEl) return;
+            if (window.getSelection) {
+                try { window.getSelection().removeAllRanges(); } catch (e) {}
+            }
             navMenuEl.innerHTML = '';
+
+            const openPanelBtn = document.createElement('button');
+            openPanelBtn.type = 'button';
+            openPanelBtn.className = 'nav-scratchpad-menu-open';
+            openPanelBtn.setAttribute('role', 'menuitem');
+            openPanelBtn.innerHTML = '<span>✏️ 開啟暫存區面板</span><span>↗</span>';
+            openPanelBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closeNavScratchpadMenu();
+                window.openScratchpadDrawer();
+            });
+            navMenuEl.appendChild(openPanelBtn);
+
             const title = document.createElement('div');
             title.className = 'nav-scratchpad-menu-title';
             title.textContent = '📋 選擇要複製的暫存區';
@@ -18946,6 +19194,25 @@ const distKey = `${cityName}__${distName}`;
             if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
             statusEl.innerText = '🗑️ 已清空';
             setTimeout(() => { statusEl.innerText = '尚未選擇圖片'; statusEl.style.color = '#64748b'; }, 2000);
+        };
+
+        // 對外共用 API，方便其他頁面（地圖、純點、明信片等）日後直接操作暫存區
+        window.Scratchpad = {
+            open: window.openScratchpadDrawer,
+            close: window.closeScratchpadDrawer,
+            toggle: window.toggleScratchpadDrawer,
+            getActiveId: () => activeScratchpadId,
+            append: (text) => {
+                const cleaned = (text || '').trim();
+                if (!cleaned) return;
+                initScratchpadIfNeeded();
+                const cur = sharedResultText ? sharedResultText.value.trim() : (scratchpadCache[activeScratchpadId] || '').trim();
+                const nextText = cur ? (cur + '\n' + cleaned) : cleaned;
+                if (sharedResultText) sharedResultText.value = nextText;
+                if (typeof window.updateOcrCounts === 'function') window.updateOcrCounts();
+                if (scratchpadMode === 'lines') renderScratchpadLines();
+                saveToCloud(nextText, `➕ 已加入「${getScratchpadName(activeScratchpadId)}」`);
+            }
         };
     })();
     
@@ -21040,9 +21307,15 @@ function renderPostcardV2(resetLimit = false) {
     }
 }
 
-// 攔截導覽列按鈕的系統長按 contextmenu（防止 Android/iOS 長按「複製暫存」跳出原生複製選單）
+// 攔截導覽列、更多面板、暫存區選單與分頁標籤的系統長按 contextmenu 與 selectstart（防止 iOS/Android 反白選取與跳出原生拷貝選單）
+const NO_SELECT_LONGPRESS_SELECTOR = '.bottom-nav .nav-item, .nav-more-sheet, .nav-scratchpad-menu, .ocr-scratchpad-tab';
 document.addEventListener('contextmenu', (e) => {
-    if (e.target && e.target.closest && e.target.closest('.bottom-nav .nav-item')) {
+    if (e.target && e.target.closest && e.target.closest(NO_SELECT_LONGPRESS_SELECTOR)) {
+        e.preventDefault();
+    }
+});
+document.addEventListener('selectstart', (e) => {
+    if (e.target && e.target.closest && e.target.closest(NO_SELECT_LONGPRESS_SELECTOR)) {
         e.preventDefault();
     }
 });
