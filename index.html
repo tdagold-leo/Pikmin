@@ -288,18 +288,26 @@
             <div id="gb-view-controls" class="gb-view-controls" style="display:flex; justify-content:space-between; align-items:center; margin:8px 0 12px; gap:8px; flex-wrap:wrap;">
                 <div class="gb-view-toggle-group" style="display:inline-flex; background:#f1f5f9; padding:3px; border-radius:10px; border:1px solid #cbd5e1; flex-wrap:wrap; gap:2px;">
                     <button type="button" id="gb-view-list-btn" class="gb-view-btn" onclick="setGbViewMode('list')" style="border:none; background:#fff; color:#0f172a; padding:5px 12px; font-size:12px; font-weight:800; border-radius:7px; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,0.1); display:inline-flex; align-items:center; gap:4px;">📋 金盆清單</button>
-                    <button type="button" id="gb-view-cal-btn" class="gb-view-btn" onclick="setGbViewMode('calendar')" style="border:none; background:transparent; color:#64748b; padding:5px 12px; font-size:12px; font-weight:700; border-radius:7px; cursor:pointer; display:inline-flex; align-items:center; gap:4px;">📅 活動行事曆</button>
                     <button type="button" id="gb-view-coco-btn" class="gb-view-btn" onclick="switchTab('coco')" style="display:none; border:none; background:linear-gradient(135deg,#fff7ed,#ffedd5); color:#c2410c; padding:5px 12px; font-size:12px; font-weight:800; border-radius:7px; cursor:pointer; align-items:center; gap:4px; border:1px solid #fdba74;">🧋 CoCo聯名(346)</button>
                     <button type="button" id="gb-view-family-btn" class="gb-view-btn" onclick="switchTab('family')" style="display:none; border:none; background:linear-gradient(135deg,#f0fdf4,#dcfce7); color:#047857; padding:5px 12px; font-size:12px; font-weight:800; border-radius:7px; cursor:pointer; align-items:center; gap:4px; border:1px solid #86efac;">🏪 全家聯名(4537)</button>
                 </div>
-                <div id="gb-cal-tools" style="display:none; align-items:center; gap:6px;">
+            </div>
+
+            <div id="goldbasin-container" class="grid"></div>
+            <div id="goldbasin-empty" class="empty-message" style="display: none;">目前沒有符合條件的特殊金盆</div>
+        </section>
+
+        
+        <section id="view-calendar" class="view-section">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin:8px 0 12px; gap:8px; flex-wrap:wrap;">
+                <div style="font-size:16px; font-weight:900; color:#1e293b;">📅 活動行事曆</div>
+                <div id="gb-cal-tools" style="display:flex; align-items:center; gap:6px;">
                     <button type="button" onclick="openTodayNoticeModal(true)" style="background:#f0fdf4; color:#16a34a; border:1px solid #bbf7d0; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:3px;">📢 今日活動提醒</button>
                     <button type="button" onclick="openCustomEventModal()" style="background:linear-gradient(135deg,#10b981,#059669); color:#fff; border:none; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:800; cursor:pointer; box-shadow:0 2px 6px rgba(16,185,129,0.3); display:inline-flex; align-items:center; gap:3px;">➕ 新增自訂活動</button>
                 </div>
             </div>
-
             <!-- 3. 行事曆主視圖容器 (切換為 calendar 時顯示) -->
-            <div id="gb-calendar-wrapper" class="gb-calendar-wrapper" style="display:none; margin-bottom:16px;">
+            <div id="gb-calendar-wrapper" class="gb-calendar-wrapper" style="display:block; margin-bottom:16px;">
                 <!-- 月份導航與操作列 -->
                 <div class="gb-cal-header" style="display:flex; justify-content:space-between; align-items:center; background:#fff; padding:10px 14px; border-radius:12px 12px 0 0; border:1px solid var(--border); border-bottom:none; flex-wrap:wrap; gap:8px;">
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:nowrap;">
@@ -363,12 +371,8 @@
                     <div id="gb-cal-drawer-content" style="display:flex; flex-direction:column; gap:6px;"></div>
                 </div>
             </div>
-
-            <div id="goldbasin-container" class="grid"></div>
-            <div id="goldbasin-empty" class="empty-message" style="display: none;">目前沒有符合條件的特殊金盆</div>
         </section>
 
-        
         <section id="view-landmark" class="view-section">
             <div class="lm-page-header">
                 <div class="lm-page-title">
@@ -1520,6 +1524,10 @@
             <span class="nav-icon">🏺</span>
             <span>特殊金盆</span>
         </button>
+        <button class="nav-item" id="nav-calendar" onclick="switchTab('calendar')">
+            <span class="nav-icon">📅</span>
+            <span>行事曆</span>
+        </button>
         <button type="button" class="nav-item nav-item-action" id="nav-copy-scratchpad" onclick="quickCopyScratchpad(this)" title="一鍵複製暫存區（長按可切換）">
             <span class="nav-icon">📋</span>
             <span>複製暫存</span>
@@ -2558,6 +2566,7 @@
                     <input type="checkbox" id="today-notice-dont-show-checkbox" style="cursor:pointer; accent-color:#10b981;"> 今日不再自動提示
                 </label>
                 <div style="display:flex; gap:8px; align-items:center; margin-left:auto;">
+                    <button type="button" onclick="snoozeTodayNotice(2)" class="btn-sm btn-default" style="padding:6px 12px; font-size:12px; font-weight:700; border-radius:8px; border-color:#cbd5e1; color:#334155;">⏰ 2小時後再提醒</button>
                     <button type="button" onclick="goToCalendarFromNotice()" class="btn-sm btn-default" style="padding:6px 12px; font-size:12px; font-weight:700; border-radius:8px; border-color:#cbd5e1; color:#334155; display:inline-flex; align-items:center; gap:3px;">📅 前往行事曆</button>
                     <button type="button" onclick="closeTodayNoticeModal()" class="btn-sm btn-primary" style="padding:6px 16px; font-size:12px; font-weight:800; border-radius:8px; background:linear-gradient(135deg,#10b981,#059669); border:none; color:#fff; box-shadow:0 2px 6px rgba(16,185,129,0.25);">我知道了</button>
                 </div>

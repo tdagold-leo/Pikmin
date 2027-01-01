@@ -1282,6 +1282,9 @@ auth.onAuthStateChanged(function(user) {
         document.body.classList.toggle('map-tab-active', tab === 'map');
         document.body.classList.toggle('pc-v2-active', typeof getPostcardUiVersion === 'function' && getPostcardUiVersion() === 'v2');
 
+        if (tab === 'calendar' && typeof renderGbCalendar === 'function') {
+            renderGbCalendar();
+        }
         if(tab === 'settings' || tab === 'cloud' || tab === 'ocr' || tab === 'map' || tab === 'coco' || tab === 'family') {
             document.getElementById('main-fab').style.display = 'none';
         } else {
@@ -3643,7 +3646,7 @@ auth.onAuthStateChanged(function(user) {
                 if (data && typeof data === 'object') {
                     const events = Array.isArray(data) ? data : Object.values(data);
                     localStorage.setItem('pikmin_custom_calendar_events', JSON.stringify(events));
-                    if (currentMode === 'goldbasin' && gbViewMode === 'calendar') {
+                    if (currentMode === 'calendar') {
                         renderGbCalendar();
                     }
                 }
@@ -9375,7 +9378,13 @@ auth.onAuthStateChanged(function(user) {
     }
 
     window.setGbViewMode = function(mode) {
-        gbViewMode = mode;
+        // 行事曆已獨立為專屬分頁；舊入口一律導向 calendar 分頁
+        if (mode === 'calendar') {
+            if (currentMode !== 'calendar') switchTab('calendar');
+            return;
+        }
+        gbViewMode = 'list';
+        mode = 'list';
         const listBtn = document.getElementById('gb-view-list-btn');
         const calBtn = document.getElementById('gb-view-cal-btn');
         const calWrapper = document.getElementById('gb-calendar-wrapper');
@@ -10352,6 +10361,9 @@ function layoutWeekEvents(weekEvents) {
                     if (k.startsWith('pikmin_hide_today_notice_') && k !== ('pikmin_hide_today_notice_' + todayStr)) {
                         localStorage.removeItem(k);
                     }
+                    if (k.startsWith('pikmin_seen_today_notice_') && k !== ('pikmin_seen_today_notice_' + todayStr)) {
+                        localStorage.removeItem(k);
+                    }
                 });
             } catch(e) {}
 
@@ -10364,6 +10376,17 @@ function layoutWeekEvents(weekEvents) {
         const newItemsTotal = getTodayNewItemsTotal(getTodayNewItems());
         if (!forceOpen && (!events || events.length === 0) && newItemsTotal === 0) {
             return;
+        }
+
+        // 內容指紋：同日重新整理時，若活動與新增資料都沒變化就不再打擾；有新內容才再次彈出
+        const noticeSig = (events || []).map(e => e.id).join('|') + '#' + newItemsTotal;
+        if (!forceOpen) {
+            try {
+                if (localStorage.getItem('pikmin_seen_today_notice_' + todayStr) === noticeSig) return;
+                const snoozeUntil = Number(localStorage.getItem('pikmin_notice_snooze_until') || 0);
+                if (snoozeUntil > Date.now()) return;
+                localStorage.setItem('pikmin_seen_today_notice_' + todayStr, noticeSig);
+            } catch (e) {}
         }
 
         renderTodayNoticeModal(todayStr, now, events);
@@ -10663,6 +10686,25 @@ function layoutWeekEvents(weekEvents) {
             return;
         }
 
+        // 依優先級排序：今日截止 > 週五留菇 > 今日開始 > 進行中
+        const todayKey = todayStr;
+        const evPriority = (ev) => {
+            const endD = ev.type === 'goldbasin' ? (getActEndDate(ev.actName)) : (ev.endDate || null);
+            const startD = ev.type === 'goldbasin' ? (getActStartDate(ev.actName)) : (ev.startDate || null);
+            if (endD && endD === todayKey && startD !== endD) return 0;
+            if (ev.isFridayReminder) return 1;
+            if (startD && startD === todayKey) return 2;
+            return 3;
+        };
+        events = events.map((e, i) => ({ e, i, p: evPriority(e) })).sort((a, b) => a.p - b.p || a.i - b.i).map(x => x.e);
+        const lastDayTag = (ev) => {
+            const endD = ev.type === 'goldbasin' ? getActEndDate(ev.actName) : (ev.endDate || null);
+            const startD = ev.type === 'goldbasin' ? getActStartDate(ev.actName) : (ev.startDate || null);
+            if (endD && endD === todayKey && startD !== endD) return '<span style="background:#dc2626;color:#fff;font-size:11px;font-weight:800;padding:2px 8px;border-radius:12px;margin-left:6px;">⏰ 今天截止</span>';
+            if (startD && startD === todayKey && endD !== startD) return '<span style="background:#0ea5e9;color:#fff;font-size:11px;font-weight:800;padding:2px 8px;border-radius:12px;margin-left:6px;">🆕 今天開始</span>';
+            return '';
+        };
+
         let html = newItemsHtml + `
             <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:8px 12px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                 <div style="display:flex; align-items:center; gap:6px;">
@@ -10718,7 +10760,7 @@ function layoutWeekEvents(weekEvents) {
                     <div onclick="toggleTodayNoticeItem(${idx})" style="background:#fff; border:1px solid ${pal.border}; border-left:6px solid ${pal.bar}; border-radius:12px; padding:12px 14px; box-shadow:0 2px 6px rgba(0,0,0,0.05); cursor:pointer; transition:box-shadow 0.15s;">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
                             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                                <span style="background:${pal.bg}; color:${pal.text}; border:1px solid ${pal.border}; font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px;">🌟 期間特殊金盆</span>
+                                <span style="background:${pal.bg}; color:${pal.text}; border:1px solid ${pal.border}; font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px;">🌟 期間特殊金盆</span>${lastDayTag(ev)}
                                 <span style="font-size:11px; color:#059669; font-weight:800; background:#ecfdf5; border:1px solid #a7f3d0; padding:2px 6px; border-radius:6px;">共 ${ev.count} 處</span>
                             </div>
                             <span id="${toggleBadgeId}" style="font-size:11.5px; color:${pal.text}; font-weight:800; background:${pal.bg}; border:1px solid ${pal.border}; padding:2px 8px; border-radius:999px; white-space:nowrap;">詳情 ▾</span>
@@ -10772,7 +10814,7 @@ function layoutWeekEvents(weekEvents) {
                     <div onclick="toggleTodayNoticeItem(${idx})" style="background:#fff; border:1px solid ${badgeBorder}; border-left:6px solid ${barColor}; border-radius:12px; padding:12px 14px; box-shadow:0 2px 6px rgba(0,0,0,0.05); cursor:pointer; transition:box-shadow 0.15s;">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
                             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                                <span style="background:${badgeBg}; color:${badgeColor}; border:1px solid ${badgeBorder}; font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px;">${typeLabel}</span>
+                                <span style="background:${badgeBg}; color:${badgeColor}; border:1px solid ${badgeBorder}; font-size:11px; font-weight:800; padding:2px 8px; border-radius:12px;">${typeLabel}</span>${lastDayTag(ev)}
                                 <span style="font-size:11.5px; font-weight:700; color:#64748b;">${escapeHtml(dateSpanText)}</span>
                             </div>
                             <span id="${toggleBadgeId}" style="font-size:11.5px; color:${badgeColor}; font-weight:800; background:${badgeBg}; border:1px solid ${badgeBorder}; padding:2px 8px; border-radius:999px; white-space:nowrap;">詳情 ▾</span>
@@ -10790,7 +10832,43 @@ function layoutWeekEvents(weekEvents) {
         });
 
         html += `</div>`;
+
+        // 明日預告：明天開始或結束的活動（僅標題）
+        try {
+            const tmr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+            const tmrStr = `${tmr.getFullYear()}-${String(tmr.getMonth() + 1).padStart(2, '0')}-${String(tmr.getDate()).padStart(2, '0')}`;
+            const todayIds = new Set(events.map(e => e.id));
+            const tmrEvents = getEventsForDate(tmrStr, tmr).filter(e => !e.isFridayReminder && e.type !== 'mushroom');
+            const starting = tmrEvents.filter(e => !todayIds.has(e.id));
+            const ending = events.filter(e => {
+                if (e.isFridayReminder || e.type === 'mushroom') return false;
+                return !tmrEvents.some(t => t.id === e.id);
+            });
+            const line = (icon, label, list) => list.length ? `<div style="font-size:12.5px; color:#475569; margin-top:4px; line-height:1.5;"><b>${icon} ${label}：</b>${list.map(e => escapeHtml(e.title)).join('、')}</div>` : '';
+            const body = line('🆕', '明天開始', starting) + line('⏰', '今天是最後一天', ending);
+            if (body) {
+                html += `<div style="margin-top:12px; background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:9px 12px;"><div style="font-size:13px; font-weight:800; color:#92400e;">🔮 明日預告</div>${body}</div>`;
+            }
+        } catch (e) {}
         container.innerHTML = html;
+    };
+
+    function getActRange(actName) {
+        let start = null, end = null;
+        (postcardList || []).forEach(item => {
+            if (item.type !== '特殊金盆' || item.sgType !== '期間') return;
+            if (((item.sgActivity || item.name || '特殊金盆活動').trim()) !== actName) return;
+            if (item.sgStart && (!start || item.sgStart < start)) start = item.sgStart;
+            if (item.sgEnd && (!end || item.sgEnd > end)) end = item.sgEnd;
+        });
+        return { start: start ? start.slice(0, 10) : null, end: end ? end.slice(0, 10) : null };
+    }
+    function getActStartDate(actName) { return getActRange(actName).start; }
+    function getActEndDate(actName) { return getActRange(actName).end; }
+
+    window.snoozeTodayNotice = function(hours) {
+        try { localStorage.setItem('pikmin_notice_snooze_until', String(Date.now() + (hours || 2) * 3600000)); } catch (e) {}
+        closeTodayNoticeModal();
     };
 
     window.toggleTodayNoticeItem = function(idx) {
@@ -10824,8 +10902,7 @@ function layoutWeekEvents(weekEvents) {
 
     window.goToCalendarFromNotice = function() {
         closeTodayNoticeModal();
-        switchTab('goldbasin');
-        setGbViewMode('calendar');
+        switchTab('calendar');
         if (typeof jumpGbCalendarToday === 'function') {
             jumpGbCalendarToday();
         }
@@ -10858,6 +10935,8 @@ function layoutWeekEvents(weekEvents) {
         const d = String(now.getDate()).padStart(2, '0');
         const todayStr = `${y}-${m}-${d}`;
         localStorage.removeItem('pikmin_hide_today_notice_' + todayStr);
+        localStorage.removeItem('pikmin_seen_today_notice_' + todayStr);
+        localStorage.removeItem('pikmin_notice_snooze_until');
         alert('✅ 已重設今日提醒狀態，下次開啟網頁將會再次跳出提醒！');
     };
 
@@ -19360,6 +19439,7 @@ window.toggleGbCalFilter = toggleGbCalFilter;
         { key: 'postcard', domId: 'nav-postcard', icon: '🖼️', label: '明信片', isTab: true },
         { key: 'mushroom', domId: 'nav-mushroom', icon: '🍄', label: '巨菇', isTab: true },
         { key: 'goldbasin', domId: 'nav-goldbasin', icon: '🏺', label: '特殊金盆', isTab: true },
+        { key: 'calendar', domId: 'nav-calendar', icon: '📅', label: '行事曆', isTab: true },
         { key: 'copy-scratchpad', domId: 'nav-copy-scratchpad', icon: '📋', label: '複製暫存', isTab: false },
         { key: 'settings', domId: 'nav-settings', icon: '⚙️', label: '設定', isTab: true, lockedVisible: true }
     ];
@@ -19388,8 +19468,11 @@ window.toggleGbCalFilter = toggleGbCalFilter;
                 }
             });
         }
-        DEFAULT_NAV_ORDER.forEach(k => {
-            if (!order.includes(k)) order.push(k);
+        DEFAULT_NAV_ORDER.forEach((k, di) => {
+            if (order.includes(k)) return;
+            // 新增的項目依預設順序插在前一個項目之後（舊使用者自訂順序不被打亂）
+            const prev = di > 0 ? order.indexOf(DEFAULT_NAV_ORDER[di - 1]) : -1;
+            if (prev >= 0) order.splice(prev + 1, 0, k); else order.push(k);
         });
 
         const hidden = [];
@@ -19924,6 +20007,7 @@ const XMAS_NAV_ICON_MAP = {
     'nav-postcard': '🎅',
     'nav-mushroom': '⛄',
     'nav-goldbasin': '🎁',
+    'nav-calendar': '🗓️',
     'nav-copy-scratchpad': '🧦',
     'nav-settings': '🔔'
 };
